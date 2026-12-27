@@ -353,18 +353,6 @@ def analyze(filename):
         txt=sandbox(f,'pdftotext','-layout','-','-').decode(errors='replace')
     return dict(pages=pages,evidence=extract(txt),method='text')
 
-def ocr(filename,res,until):
-    pages=res['pages']
-    chunks=['']*pages
-    for page in range(1,min(18,pages)+1):
-        if time.monotonic()>until:
-            return res
-        with (CACHE/filename).open('rb') as f, tempfile.TemporaryFile(dir=CACHE) as jpg:
-            jpg.write(sandbox(f,'pdftoppm','-f',str(page),'-l',str(page),'-scale-to','1450','-singlefile','-jpeg','-'))
-            jpg.seek(0)
-            chunks[page-1]=sandbox(jpg,'tesseract','stdin','stdout','-l','ind').decode(errors='replace')
-    return dict(pages=pages,evidence=extract('\f'.join(chunks)),method='ocr')
-
 def publish(posts,ledger,results):
     index={}
     for post,urls in posts.items():
@@ -382,7 +370,7 @@ def publish(posts,ledger,results):
     save(CACHE/'index.json',index)
     print(dict(collections.Counter(g['status'] for g in index.values())),flush=True)
 
-def process(posts,ledger,until,nocr=2):
+def process(posts,ledger,until):
     out=CACHE/'analysis.json'
     results=read(out)
     files=list(dict.fromkeys(f for urls in posts.values() for u in urls for f in files_for(ledger.get(u,{}))))
@@ -398,26 +386,12 @@ def process(posts,ledger,until,nocr=2):
             results[f]={'error':type(exc).__name__,'rules':2}
         save(out,results)
     publish(posts,ledger,results)
-    for f in files:
-        if nocr<=0 or time.monotonic()>until:
-            break
-        res=results.get(f,{})
-        if res.get('method')!='text' or res['evidence'] or (CACHE/f).stat().st_size>MAX_BYTES:
-            continue
-        nocr-=1
-        try:
-            results[f]=ocr(f,res,until)
-            results[f]['rules']=2
-        except (ValueError,subprocess.SubprocessError,OSError) as exc:
-            res.update(method='ocr-error',error=type(exc).__name__)
-        save(out,results)
-        publish(posts,ledger,results)
 
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--limit',type=int,default=12)
     ap.add_argument('--seconds',type=int,default=315)
-    ap.add_argument('--ocr',type=int,default=2)
+    ap.add_argument('--ocr',type=int,choices=(0,),default=0,help='OCR runs in the isolated vision service')
     args=ap.parse_args()
     os.umask(0o077)
     CACHE.mkdir(mode=0o700,exist_ok=True)
@@ -431,7 +405,7 @@ def main():
         ledger=read(CACHE/'sources.json')
         until=time.monotonic()+min(720,max(20,args.seconds))
         backfill(urls,ledger,min(120,args.limit),until-70)
-        process(posts,ledger,until,args.ocr)
+        process(posts,ledger,until)
 if __name__=='__main__':
     main()
 

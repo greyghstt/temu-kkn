@@ -45,32 +45,6 @@ def pages_for(name, meta):
             .decode(errors="replace")
             .split("\f")
         )
-    if meta.get("method") == "ocr":
-        raw = [""] * meta["pages"]
-        for page in range(1, min(meta["pages"], 18) + 1):
-            with (
-                (g.CACHE / name).open("rb") as fp,
-                tempfile.TemporaryFile(dir=g.CACHE) as jpg,
-            ):
-                jpg.write(
-                    g.sandbox(
-                        fp,
-                        "pdftoppm",
-                        "-f",
-                        str(page),
-                        "-l",
-                        str(page),
-                        "-singlefile",
-                        "-scale-to",
-                        "1450",
-                        "-jpeg",
-                        "-",
-                    )
-                )
-                jpg.seek(0)
-                raw[page - 1] = g.sandbox(
-                    jpg, "tesseract", "stdin", "stdout", "-l", "ind"
-                ).decode(errors="replace")
     return select_passages(raw, meta["pages"])
 
 
@@ -171,6 +145,8 @@ def run(limit=6):
                                 "select md from pages where digest=? order by n", (key,)
                             )
                         ]
+        # Avoid spending inference twice on a partial and a final transcript.
+        work={name:meta for name,meta in work.items() if meta.get("method")=="vision"}
     todo = [
         (k, v)
         for k, v in work.items()

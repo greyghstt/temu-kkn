@@ -26,7 +26,7 @@ def render(ctx):
         if i["status"] == "future":
             action, label = '<span class="future">Mulai</span>', "Pendaftaran dibuka"
         else:
-            action = f'<a class="ics" href="/oprec/{e(i["id"])}.ics" download>Unduh .ics</a>'
+            action = f'<a class="ics" href="/oprec/{e(i["id"])}.ics" data-title="{e(i["title"])}" data-when="{e(i.get("deadlineAt") or i["deadline"])}" download>Kalender</a>'
             label = "Tenggat pendaftaran"
         clock = i["deadlineAt"][11:16]+" WIB" if i["deadlineAt"] and i["status"]=="open" else "Jam belum diumumkan"
         prov = f'<small>{e(i["province"])}</small>' if i.get("province") else ""

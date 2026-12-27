@@ -475,3 +475,33 @@ body[data-view="atlas"] .heading {
     min-width: 44px;
   }
 }
+#calendar-choice {
+  padding: 24px;
+  gap: 14px;
+  width: min(420px, 92vw);
+  border-radius: 12px;
+}
+#calendar-choice h2,
+#calendar-choice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#calendar-choice a,
+#calendar-choice button {
+  padding: 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  text-align: center;
+  font-size: 15px;
+  min-height: 44px;
+}
+#calendar-choice a:first-of-type {
+  background: #15388a;
+  color: white;
+}
+.due button.ics {
+  font-size: 13px;
+  color: #15388a;
+  text-decoration: underline;
+  min-height: 40px;
+}

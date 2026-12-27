@@ -12,7 +12,7 @@ Jalankan modul engine dari direktori engine. Batasi izin berkas dengan umask 077
 
 ## Dependensi media terpisah
 
-Dari engine, gunakan dua venv untuk mengisolasi dependensi Pillow dan ONNX. Tesseract tidak diperlukan untuk alur di atas. Hanya jalur lama yang menggunakannya.
+Dari engine, gunakan dua venv untuk mengisolasi dependensi Pillow dan ONNX. OCR memakai RapidOCR lokal. Transkrip lama dipertahankan bersama asalnya.
 
 ```sh
 python3 -m venv .venv
@@ -33,3 +33,9 @@ Tetapkan KKN_BASE ke origin HTTPS dan KKN_DB ke jalur absolut database yang dise
 ## Versi panduan
 
 Ikuti hanya subfolder berlabel panduan dan tautan PDF publik dalam batas redirect. Beberapa versi dengan hash berbeda tetap berstatus version-review dan disimpan sebagai varian. Jangan menetapkan salah satunya sebagai sumber syarat tim tanpa verifikasi. Bukti yang mengandung kontak harus disaring lagi pada proyeksi publik. Tinjau daftar kegagalan akses tanpa mencoba kredensial lain.
+
+## Pemeriksaan berkala
+
+Dari engine, jalankan `python3 -m deploy.audit_documents --hash` sesudah antrean selesai. Kode keluar nonnol menandakan masalah integritas atau pekerjaan tersisa. Kolom review mencatat tautan tanpa akses, versi ambigu dan gambar tanpa teks yang terbaca. Kolom checked mencakup hasil kosong yang sah. Jumlah checked tidak menjamin kelengkapan isi atau ketepatan semantik.
+
+CI hanya memakai fixture sintetis. Ia tidak memakai rahasia, mengirim notifikasi, mengambil panduan atau mempromosikan rilis produksi.

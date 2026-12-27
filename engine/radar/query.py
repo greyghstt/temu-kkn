@@ -1,4 +1,4 @@
-"""Strictly read-only Hermes skill interface."""
+"""Strictly read-only Radar query interface."""
 import argparse,json,sqlite3
 from pathlib import Path
 from datetime import date

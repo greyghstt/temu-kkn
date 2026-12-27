@@ -6,7 +6,7 @@ import resource
 import sys
 
 def guard(tool):
-    if os.uname().machine not in ('aarch64','x86_64') or tool not in ('pdfinfo','pdftotext','pdftoppm','pdftocairo','mutool','tesseract'):
+    if os.uname().machine not in ('aarch64','x86_64') or tool not in ('pdfinfo','pdftotext','pdftoppm','pdftocairo','mutool'):
         raise RuntimeError('unsupported parser')
     for kind,value in [(resource.RLIMIT_AS,512*1024**2),(resource.RLIMIT_CPU,32 if tool=='pdftocairo' else 12),
                        (resource.RLIMIT_FSIZE,9*1024**2),(resource.RLIMIT_CORE,0)]:

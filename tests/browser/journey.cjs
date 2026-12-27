@@ -47,6 +47,26 @@ const assert = require("node:assert/strict");
       () => document.querySelectorAll(".entry").length === 3,
     );
     await p.goto("/tenggat/");
+    const add = p.locator("button.ics:visible").first();
+    if (await add.count()) {
+      await add.click();
+      const panel = p.locator("#calendar-choice");
+      assert(await panel.isVisible());
+      const link = new URL(
+        await panel.locator("a").first().getAttribute("href"),
+      );
+      assert.equal(link.hostname, "calendar.google.com");
+      assert.match(
+        link.searchParams.get("dates"),
+        /^\d{8}(T\d{6}Z)?\/\d{8}(T\d{6}Z)?$/,
+      );
+      assert.match(
+        await panel.locator("a[download]").getAttribute("href"),
+        /\.ics$/,
+      );
+      await p.keyboard.press("Escape");
+      assert(!(await panel.isVisible()));
+    }
     await p.click("#ft-campus");
     assert.equal(await p.locator(".campus:visible").count(), 3);
     await p.click("#ft-all");

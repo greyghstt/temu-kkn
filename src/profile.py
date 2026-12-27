@@ -20,11 +20,12 @@ def detail(i,ctx):
  clock=" · "+g("deadlineAt")[11:16]+" WIB" if g("deadlineAt") else ""
  st=labels.get(g("status"),"Cek jadwal") if g("year")==2027 else "Arsip"
  due=("Mulai "+day(g("starts")) if g("status")=="future" else "Tenggat "+day(g("deadline"))+clock if g("deadline") else "Jadwal belum jelas")
+ calendar_action=f'<a href="/oprec/{e(id_)}.ics" data-title="{e(i["title"])}" data-when="{e(i.get("deadlineAt") or i["deadline"])}" download>Kalender</a>' if active else ""
  head=('<a class="back" href="/">← Semua tim</a>'
   f'<article class="paper" data-team="{e(id_)}" data-start-date="{e(g("starts") or "")}" data-until="{e(g("deadlineAt") or ((g("deadline")+"T23:59:59+07:00") if g("deadline") else ""))}">'
   f'<div class="kicker"><span>{e(g("kindLabel"))} · {day(g("publishedAt"))}</span>{save(i)}</div>'
   f'<h1>{e(g("title"))}</h1><div class="place">{icon("pin")}{e(place(i))}</div>'
-  f'<div class="due"><b>{e(st)}</b><span>{e(due)}</span>{f"<a href=\"/oprec/{e(id_)}.ics\" download>Unduh .ics</a>" if active else ""}</div>'
+  f'<div class="due"><b>{e(st)}</b><span>{e(due)}</span>{calendar_action if active else ""}</div>'
   f'<div class="actions">{ext(g("applyUrl"),"Daftar","primary") if active else ("" if fresh else f"<a href=\"/oprec/{e(latest)}/\" class=\"primary\">Versi terbaru →</a>")}{ext(g("guideUrl"),"Panduan asli","secondary")}<button class="share">Salin tautan</button><a class="full" href="{e(href(i))}">Buka halaman ↗</a></div>'
   '<div class="switch"><a href="#ringkas">Ringkasan</a><a href="#jadwal">Jadwal</a><a href="#syarat">Syarat</a><a href="#panduan">Sumber</a><a href="#asli">Pengumuman</a></div>')
  lead=" · ".join(x for x in (place(i),("Periode "+str(g("period"))+" · " if g("period") else "")+str(g("year") or "Tahun belum jelas"),g("kindLabel")) if x)+"."
