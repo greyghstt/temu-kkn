@@ -1,0 +1,136 @@
+.saved-extra {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin-top: 10px;
+}
+.saved-more {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 0 10px;
+}
+.saved-more summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}
+.saved-fields {
+  display: grid;
+  gap: 10px;
+  padding: 2px 0 12px;
+}
+.saved-note {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.saved-note textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+}
+.saved-checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.saved-checks legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.saved-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.saved-checks input {
+  width: 18px;
+  height: 18px;
+  min-height: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.saved-change {
+  grid-column: 1/-1;
+  margin: 8px 0 0;
+  padding: 6px 9px;
+  border-left: 3px solid var(--orange);
+  border-radius: 0 6px 6px 0;
+  background: #fbf1ec;
+  color: #7a2a12;
+  font-size: 12px;
+  font-weight: 600;
+}
+.saved-bar {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.saved-notice,
+.saved-undo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #eef2f8;
+  font-size: 13px;
+}
+.saved-undo button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.saved-bar [hidden] {
+  display: none !important;
+}
+.saved-empty
+  :is(.toolbar, #statuses, .tracker, .sort, #compare, #more, #chips, #preview) {
+  display: none !important;
+}
+.saved-empty .split {
+  display: block;
+}
+@media (max-width: 560px) {
+  .saved-extra {
+    margin-top: 8px;
+  }
+  .saved-more summary {
+    min-height: 44px;
+  }
+  .saved-checks label {
+    min-height: 40px;
+  }
+  .saved-note textarea {
+    font-size: 16px;
+  }
+  .saved-bar {
+    margin: 8px 0;
+  }
+}

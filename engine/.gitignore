@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+data/
+.env
+*.sqlite*
+*.db
+*.log
+*.lock
+config/local.json
+.venv/
+
+.ocr/
+qa-local/
+.env.*
+deploy/baileys-backfill/

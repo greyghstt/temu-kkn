@@ -1,0 +1,35 @@
+# Operasi
+
+## Alur privat
+
+Jalankan modul engine dari direktori engine. Batasi izin berkas dengan umask 077. Impor hanya dari kanal yang diizinkan. Simpan konfigurasi lokal di luar Git. Pastikan pengiriman dan akses langsung tetap mati di lingkungan uji.
+
+1. Radar menyimpan identitas sumber dan revisi, lalu menganalisis revisi terkini. Jalankan pengumpulan bertahap dengan satu penulis. Periksa cakupan dengan python3 -m deploy.reconcile_channel. Ketiadaan teks pada pesan media tidak membuktikan kecocokan.
+2. Gunakan python3 -IB deploy/guidebooks.py --limit 12 --seconds 315 --ocr 0. Pembatasan batch melindungi layanan bersama. Jangan melonggarkan pemeriksaan redirect, host, ukuran, jenis file atau hash. Akses privat dan folder ambigu memerlukan verifikasi pemilik.
+3. Periksa poster dengan python3 -m deploy.posters. Jalankan python3 -m deploy.native_index sebelum .ocr/bin/python -m deploy.vision_archive. Versi Linux dengan Landlock ABI 3+, libseccomp2, curl, poppler-utils dan mupdf-tools diperlukan. Isolasi parser tanpa jaringan. Simpan data/vision dan data/guidebooks di luar root HTTP. Periksa python3 -m deploy.vision_status. Tinjau setiap review/unreadable secara manual.
+4. Siapkan OpenCode CLI dengan provider routerplus di konfigurasi pengguna layanan, model deepseek-flash-1214 dan effort max. Gunakan hanya setelah memeriksa kebijakan pemrosesan data. Jalankan python3 -m deploy.guide_hermes lalu python3 -m deploy.poster_evidence. Perlakukan teks sebagai masukan tidak tepercaya. Validasi kutipan dengan halaman asal dan cegah instruksi dokumen mengakses alat.
+5. Setelah build sukses, jalankan python3 -m deploy.consolidate --root "$PWD" --web /srv/temu-kkn/current. Konsolidasi adalah turunan privat. Periksa foreign_key_check, quick_check, bukti, jumlah kelompok dan alias. Jangan mengganti radar.sqlite dengan consolidated.sqlite.
+
+## Dependensi media terpisah
+
+Dari engine, gunakan dua venv untuk mengisolasi dependensi Pillow dan ONNX. Tesseract tidak diperlukan untuk alur di atas. Hanya jalur lama yang menggunakannya.
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-media.txt
+python3 -m venv .ocr
+.ocr/bin/pip install -r requirements-ocr.txt
+curl -fL --proto '=https' --proto-redir '=https' -o .ocr/latin.tmp https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx
+echo "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a  .ocr/latin.tmp" | sha256sum -c - && mv .ocr/latin.tmp .ocr/latin.onnx
+OCR_LIVE=1 .ocr/bin/python -m unittest discover -s tests
+```
+
+## Rilis
+
+Tetapkan KKN_BASE ke origin HTTPS dan KKN_DB ke jalur absolut database yang disetujui. Dari root repo jalankan BASE=/srv/temu-kkn bash deploy/release.sh dengan direktori khusus rilis. Pemeriksaan integritas dan privasi menahan promosi jika gagal. Simpan nama rilis sebelumnya dan uji BASE=/srv/temu-kkn bash deploy/rollback.sh NAMA_RILIS di staging. Pertahankan versi aplikasi yang sesuai saat rollback. Sesuaikan contoh nginx dan uji nginx -t. Batasi origin ke loopback, gunakan proxy TLS, cache aset dan mitigasi DDoS di edge sesuai kapasitas. Pantau error, waktu pembaruan, antrean model, disk, pemulihan cadangan dan kedaluwarsa sumber. Jangan jalankan beban serangan di produksi.
+
+[Rujukan OCR](https://github.com/RapidAI/RapidOCR) · [Izin OpenCode](https://opencode.ai/docs/permissions/) · [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) · [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+
+## Versi panduan
+
+Ikuti hanya subfolder berlabel panduan dan tautan PDF publik dalam batas redirect. Beberapa versi dengan hash berbeda tetap berstatus version-review dan disimpan sebagai varian. Jangan menetapkan salah satunya sebagai sumber syarat tim tanpa verifikasi. Bukti yang mengandung kontak harus disaring lagi pada proyeksi publik. Tinjau daftar kegagalan akses tanpa mencoba kredensial lain.

@@ -1,0 +1,31 @@
+{
+  "source_key": "biro-jodoh-kkn-ugm",
+  "channel_url": "https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D",
+  "channel_id": null,
+  "live_access_enabled": false,
+  "download_posters": false,
+  "permission_reference": null,
+  "waha_base": "http://127.0.0.1:3000",
+  "waha_session": "default",
+  "target": {
+    "university": "UGM",
+    "year": 2027,
+    "period": 2,
+    "program": "Elektronika dan Instrumentasi"
+  },
+  "preferences": {
+    "regions": null,
+    "budget_idr": null,
+    "divisions": null,
+    "include_initiators": false
+  },
+  "delivery": {
+    "platform": "telegram",
+    "mode": "existing_hermes_topic",
+    "topic_name": "🎓 KKN Radar",
+    "chat_id": null,
+    "thread_id": null,
+    "verified_topic": false,
+    "enabled": false
+  }
+}

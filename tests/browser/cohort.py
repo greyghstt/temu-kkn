@@ -1,0 +1,32 @@
+"""Reject invalid counts and orphan groups before promotion."""
+
+import json, sys
+from pathlib import Path
+from collections import Counter
+
+root = Path(sys.argv[1])
+
+
+def read(file):
+    return json.loads((root / file).read_text())
+
+
+meta = read("healthz")
+items = read("data.json")["items"]
+history = read("history.json")
+provinces = {i["name"] for i in read("provinces.json")}
+counts = Counter(i["latestId"] for i in history)
+assert len(history) == meta["total"] == len(set(i["id"] for i in history))
+assert len(counts) == meta["entries"] == len(items) > 0
+assert sum(i["status"] == "open" for i in items) == meta["open"]
+assert len(provinces) == 38
+for i in items:
+    assert i["year"] == 2027 and counts[i["id"]] == i["repeatCount"]
+    assert not i["province"] or i["province"] in provinces
+    assert i["status"] in ["open", "future", "unknown", "closed"]
+    assert (i["status"] == "open") == (root / "oprec" / (i["id"] + ".ics")).exists()
+    if i["status"] == "future":
+        assert i["starts"]
+for i in history:
+    assert (root / "oprec" / i["id"] / "index.html").exists()
+print("cohort ok", dict(Counter(i["status"] for i in items)))
