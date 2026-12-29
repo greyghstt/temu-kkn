@@ -23,84 +23,13 @@ KINDS = {
     "correction": "Koreksi",
     "unknown": "Pengumuman",
 }
-# Scopes filter candidates, never an assertion of eligibility.
-PROGRAMS = """Elektronika dan Instrumentasi|ELINS|Elektronika & Instrumentasi
-Teknologi Rekayasa Perangkat Lunak|TRPL
-Teknologi Rekayasa Instrumentasi|TRI
-Teknologi Informasi
-Teknik Industri
-Teknik Elektro
-Teknik Sipil
-Teknik Geologi
-Teknik Geodesi
-Teknik Mesin
-Teknik Kimia
-Teknik Fisika
-Teknik Nuklir
-Teknik Biomedis
-Teknik Infrastruktur Lingkungan
-Teknik Pengelolaan dan Pemeliharaan Infrastruktur Sipil
-Teknik Pengelolaan dan Perawatan Alat Berat
-Teknologi Rekayasa Internet
-Teknologi Rekayasa Elektro
-Ilmu Komputer|Ilkom|Ilkomp
-Kartografi dan Penginderaan Jauh|KPJ
-Pembangunan Wilayah
-Geografi Lingkungan
-Geografi
-Geofisika
-Matematika
-Fisika
-Kimia
-Statistika
-Ilmu Aktuaria|Aktuaria
-Biologi
-Arsitektur
-Perencanaan Wilayah dan Kota|PWK
-Kedokteran Hewan
-Kedokteran Gigi
-Kedokteran|Pendidikan Dokter
-Higiene Gigi
-Keperawatan|Ilmu Keperawatan
-Kebidanan
-Farmasi
-Gizi|Gizi Kesehatan
-Manajemen Informasi Kesehatan|MIK
-Psikologi
-Akuntansi
-Manajemen|Manajemen Bisnis
-Ilmu Ekonomi
-Ekonomi
-Hukum
-Ilmu Komunikasi
-Ilmu Hubungan Internasional|Hubungan Internasional
-Politik dan Pemerintahan
-Pembangunan Sosial dan Kesejahteraan
-Sosiologi
-Manajemen dan Kebijakan Publik
-Pariwisata
-Bisnis Perjalanan Wisata
-Sastra Inggris
-Sastra Indonesia
-Sastra Jawa
-Bahasa Inggris
-Antropologi Budaya
-Arkeologi
-Sejarah
-Perikanan
-Akuakultur
-Ilmu dan Industri Peternakan|Peternakan
-Kehutanan
-Teknologi Pangan|Teknologi Pangan dan Hasil Pertanian|TPHP
-Teknologi Industri Pertanian
-Teknik Pertanian
-Teknologi Pertanian
-Pertanian
-Agronomi
-Agribisnis
-Ilmu Tanah
-Proteksi Tanaman
-Penyuluhan dan Komunikasi Pertanian"""
+# Single catalogue source: assets/catalog.json. Derived text keeps the old
+# PROGRAMS/PROGS names available for callers while avoiding a second list.
+CATALOG_PATH = Path(__file__).resolve().parents[1] / "assets/catalog.json"
+CATALOG = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+PROGRAMS = "\n".join(
+    "|".join([entry["name"], *entry.get("aliases", [])]) for entry in CATALOG
+)
 ROLES = {
     "Sekretaris": r"sekretaris|kesekretariatan|sekben",
     "Bendahara": r"bendahara|sekben|keuangan",
@@ -232,8 +161,72 @@ def literal(s):
     return re.sub(
         r"\s+",
         " ",
-        re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F*_~]+", " ", scrub(s)),
+        re.sub(r"[\U0001F000-\U0001FAFF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F*_~]+", " ", scrub(s)),
     ).strip(" !|[]•.:,-–—")
+
+
+def _fact_body(topic, text):
+    s = literal(text)
+    if topic in NEW_FACT_TOPICS:
+        s = FACT_LABEL.sub("", s, count=1).strip()
+    return s
+
+
+def _meaningful_fact(topic, text):
+    s = literal(text)
+    if topic not in NEW_FACT_TOPICS:
+        return len(s) > 3
+    body = _fact_body(topic, s)
+    if len(body) < 3 or not re.search(r"[A-Za-z0-9]", body):
+        return False
+    return not GENERIC_FACT.fullmatch(body.strip(" .!?;:-–—"))
+
+
+def _meaningful_value(value):
+    s = literal(value)
+    if len(s) < 3 or not re.search(r"[A-Za-z0-9]", s):
+        return None
+    if GENERIC_FACT.fullmatch(s.strip(" .!?;:-–—")):
+        return None
+    return s
+
+
+def _evidence_fields(facts):
+    profile, plans, themes = [], [], []
+    seen = {"Profil": set(), "Program kerja": set(), "Tema": set()}
+    for fact in facts or []:
+        if not isinstance(fact, dict):
+            continue
+        topic, text = fact.get("topic"), fact.get("text")
+        if topic not in seen or not isinstance(text, str):
+            continue
+        if not _meaningful_fact(topic, text):
+            continue
+        body = _fact_body(topic, text)
+        key = body.casefold()
+        if key in seen[topic]:
+            continue
+        seen[topic].add(key)
+        if topic == "Profil":
+            profile.append(body)
+        elif topic == "Program kerja":
+            plans.append(body)
+        else:
+            themes.append(body)
+    return (" ".join(profile) or None, plans, themes[0] if themes else None)
+
+
+def _apply_evidence_fields(item):
+    combined = list(item.get("guideFacts") or []) + list(item.get("posterFacts") or [])
+    profile, plans, theme = _evidence_fields(combined)
+    item["profileSummary"] = profile
+    item["programPlans"] = plans
+    item["theme"] = _meaningful_value(item.get("theme")) or theme
+    extra = [profile or "", item["theme"] or "", *plans]
+    if extra:
+        item["search"] = " ".join(
+            ((item.get("search") or "") + " " + " ".join(extra).casefold()).split()
+        )
 
 
 def safe_url(u):
@@ -304,95 +297,569 @@ def date_time(raw):
         return None
 
 
-def schedule(text, now, pub, kind):
-    found = set()
-    extended = set()
-    hours = set()
-    lines = [
-        re.sub(r"~[^~\n]{1,60}~", "", part).replace("*", "").replace("_", "").strip()
-        for part in text.splitlines()
-        if part.strip()
-    ]
-    for idx, line in enumerate(lines):
-        if REJECT_DATE.search(line):
+MONTHS = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "mei": 5,
+    "jun": 6,
+    "jul": 7,
+    "agu": 8,
+    "agt": 8,
+    "sep": 9,
+    "okt": 10,
+    "nov": 11,
+    "des": 12,
+}
+ZONES = {"WIB": 7, "WITA": 8, "WIT": 9}
+MONTH_PAT = r"(jan|feb|mar|apr|mei|jun|jul|agu|agt|sep|okt|nov|des)[a-z]*"
+TIME_PAT = r"(?:[,\s]*(?:pukul|jam)?\s*[0-2]?\d[.:][0-5]\d\s*(?:WIB|WITA|WIT))?"
+RANGE_SEP = r"(?:[-–—]|s\.?d\.?|s\s*/\s*d|sampai|hingga|to)"
+RANGE_SAME = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\s*{RANGE_SEP}\s*(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}\s+(20\d\d)",
+    re.I,
+)
+RANGE_CROSS = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}(?:\s+(20\d\d))?{TIME_PAT}\s*{RANGE_SEP}\s*"
+    rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}(?:\s+(20\d\d))?{TIME_PAT}",
+    re.I,
+)
+SINGLE_DATE = re.compile(rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}\s+(20\d\d)", re.I)
+TIME_RE = re.compile(r"\b([0-2]?\d)[.:]([0-5]\d)\s*(WIB|WITA|WIT)\b", re.I)
+EVENT_KINDS = {
+    "registration_open",
+    "registration_close",
+    "screening",
+    "interview",
+    "results",
+    "briefing",
+    "deployment",
+}
+SOURCE_PRIORITY = {"announcement": 0, "guide": 1, "poster": 2}
+FACT_TOPICS = {
+    "Prodi",
+    "Divisi",
+    "Berkas",
+    "Jadwal",
+    "Syarat",
+    "Biaya",
+    "Profil",
+    "Tema",
+    "Program kerja",
+    "Lokasi",
+}
+NEW_FACT_TOPICS = {"Profil", "Tema", "Program kerja", "Lokasi"}
+FACT_LABEL = re.compile(
+    r"^\s*(?:profil(?:\s+tim)?|tema(?:\s+(?:besar|kegiatan|program|kkn))?|"
+    r"program\s+kerja|proker|lokasi(?:\s+kegiatan)?)"
+    r"(?:\s*[:：\-–—]\s*|\s+)",
+    re.I,
+)
+GENERIC_FACT = re.compile(
+    r"^(?:profil(?:\s+tim)?|tema(?:\s+(?:besar|kegiatan|program|kkn))?|"
+    r"program\s+kerja|proker|lokasi(?:\s+kegiatan)?|"
+    r"belum\s+(?:disebutkan?|ada|diketahui)|tidak\s+diketahui|"
+    r"n/?a|unknown|kkn(?:-ppm)?(?:\s+ugm)?|kegiatan\s+kkn)$",
+    re.I,
+)
+
+
+def _month_number(token):
+    return MONTHS.get(token[:3].lower())
+
+
+def _safe_date(year, month, day):
+    try:
+        return date(int(year), int(month), int(day))
+    except (TypeError, ValueError):
+        return None
+
+
+def _time_value(day, match):
+    if not match or not day:
+        return None, None
+    hh, mm, zone = int(match[1]), int(match[2]), match[3].upper()
+    if hh > 23 or mm > 59 or zone not in ZONES:
+        return None, None
+    local = datetime(
+        day.year,
+        day.month,
+        day.day,
+        hh,
+        mm,
+        tzinfo=timezone(timedelta(hours=ZONES[zone])),
+    )
+    return local.astimezone(WIB), zone
+
+
+def _date_exprs(line):
+    """Return date/range expressions with their own time, never borrowing hours."""
+    found = []
+    taken = []
+    for m in RANGE_SAME.finditer(line):
+        month = _month_number(m[3])
+        start = _safe_date(m[4], month, m[1])
+        end = _safe_date(m[4], month, m[2])
+        if not start or not end or end < start:
             continue
-        label = SCHEDULE.search(line)
-        if not label and DATE.search(line) and len(line) < 50:
-            # For a date on its own line either the next label or a preceding
-            # header may own it. A bare previous label belongs to the date above.
-            after = lines[idx + 1] if idx + 1 < len(lines) else ""
-            before = lines[idx - 1] if idx else ""
-            label = (
-                SCHEDULE.search(after)
-                and len(after) < 46
-                and not DATE.search(after)
-                and not REJECT_DATE.search(after)
+        times = list(TIME_RE.finditer(line, m.start(), m.end()))
+        if not times:
+            tm = TIME_RE.search(line[m.end() : m.end() + 45])
+            if tm:
+                times = [tm]
+        start_at, start_tz = (None, None)
+        end_at, end_tz = (None, None)
+        if len(times) >= 2:
+            start_at, start_tz = _time_value(start, times[0])
+            end_at, end_tz = _time_value(end, times[-1])
+        elif len(times) == 1:
+            end_at, end_tz = _time_value(end, times[0])
+        found.append(
+            dict(
+                start=start,
+                end=end,
+                start_at=start_at,
+                start_tz=start_tz,
+                end_at=end_at,
+                end_tz=end_tz,
+                span=m.span(),
             )
-            if not after or not re.search(
-                "seleksi|wawancara|interview|pengumuman|hasil", after, re.I
-            ):
-                label = label or (
-                    SCHEDULE.search(before)
-                    and len(before) < 46
-                    and not DATE.search(before)
-                    and not REJECT_DATE.search(before)
-                )
-        if label:
-            for m in DATE.finditer(line):
-                try:
-                    d = date(
-                        int(m[3]),
-                        "jan feb mar apr mei jun jul agu sep okt nov des".split().index(
-                            m[2].lower()
-                        )
-                        + 1,
-                        int(m[1]),
-                    )
-                except ValueError:
-                    continue
-                dest = (
-                    extended
-                    if re.search(
-                        r"\b(?:extended|diperpanjang|perpanjangan)\b", line, re.I
-                    )
-                    and not re.search(
-                        r"(tidak|tanpa|no)\s+(ada\s+)?(?:extend|perpanjangan)",
-                        line,
-                        re.I,
-                    )
-                    else found
-                )
-                dest.add(d)
-        if label or re.search(r"ditutup|tutup|berakhir", line, re.I):
-            for h in TIME.finditer(line):
-                if int(h[1]) < 24:
-                    hours.add((int(h[1]), int(h[2]), h[3].upper()))
-    choices = extended or found
-    dl = next(iter(choices)) if len(choices) == 1 else None
-    if kind in ("cancellation", "closing"):
-        return "closed", dl, None
-    if not dl:
-        return ("verify" if choices else "unknown"), None, None
-    if pub and (dl - pub.date()).days > 60:
-        return "verify", None, None
+        )
+        taken.append(m.span())
+    for m in RANGE_CROSS.finditer(line):
+        if any(m.start() < te and ts < m.end() for ts, te in taken):
+            continue
+        m1, m2 = _month_number(m[2]), _month_number(m[5])
+        y1 = int(m[3]) if m[3] else None
+        y2 = int(m[6]) if m[6] else None
+        if y1 is None and y2 is None:
+            continue
+        if y1 is None:
+            y1 = y2 - (1 if m1 > m2 else 0)
+        if y2 is None:
+            y2 = y1 + (1 if m2 < m1 else 0)
+        start = _safe_date(y1, m1, m[1])
+        end = _safe_date(y2, m2, m[4])
+        if not start or not end or end < start:
+            continue
+        times = list(TIME_RE.finditer(line, m.start(), m.end()))
+        if not times:
+            tm = TIME_RE.search(line[m.end() : m.end() + 45])
+            if tm:
+                times = [tm]
+        start_at, start_tz = (None, None)
+        end_at, end_tz = (None, None)
+        if len(times) >= 2:
+            start_at, start_tz = _time_value(start, times[0])
+            end_at, end_tz = _time_value(end, times[-1])
+        elif len(times) == 1:
+            end_at, end_tz = _time_value(end, times[0])
+        found.append(
+            dict(
+                start=start,
+                end=end,
+                start_at=start_at,
+                start_tz=start_tz,
+                end_at=end_at,
+                end_tz=end_tz,
+                span=m.span(),
+            )
+        )
+        taken.append(m.span())
+    for m in SINGLE_DATE.finditer(line):
+        if any(m.start() < te and ts < m.end() for ts, te in taken):
+            continue
+        month = _month_number(m[2])
+        day = _safe_date(m[3], month, m[1])
+        if not day:
+            continue
+        tail = line[m.end() : m.end() + 45]
+        tm = TIME_RE.search(tail)
+        at, tz = _time_value(day, tm)
+        found.append(
+            dict(
+                start=day,
+                end=None,
+                start_at=at,
+                start_tz=tz,
+                end_at=None,
+                end_tz=None,
+                span=m.span(),
+            )
+        )
+        taken.append(m.span())
+    found.sort(key=lambda item: item["span"][0])
+    return found
+
+
+def _line_kind(line):
+    de = re.sub(
+        r"(?:no|tanpa|tidak|tak)\s+(?:ada\s+)?(?:extend(?:ed)?|diperpanjang|perpanjangan)",
+        " ",
+        line,
+        flags=re.I,
+    )
+    if re.search(r"\b(?:extended|extend|diperpanjang|perpanjangan)\b", de, re.I):
+        return "registration_close", True
+    if re.search(r"\b(?:wawancara|interview)\b", line, re.I):
+        return "interview", False
+    if re.search(
+        r"\b(?:pengumuman\s+hasil|hasil\s+seleksi|pengumuman\s+seleksi|"
+        r"pengumuman\s+kelulusan|hasil\s+akhir|pengumuman)\b",
+        line,
+        re.I,
+    ):
+        return "results", False
+    if re.search(r"\b(?:pembekalan|briefing)\b", line, re.I):
+        return "briefing", False
+    if re.search(r"\b(?:penerjunan|deployment|pemberangkatan|pelaksanaan)\b", line, re.I):
+        return "deployment", False
+    if re.search(
+        r"\b(?:seleksi\s+berkas|screening|seleksi\s+administrasi|"
+        r"seleksi\s+tahap|seleksi\s+awal|seleksi)\b",
+        line,
+        re.I,
+    ):
+        return "screening", False
+    if re.search(
+        r"\b(?:pendaftaran|registrasi|registration|deadline|pengumpulan\s+berkas|"
+        r"open\s+recruitment|open\s+submission|penutupan\s+pendaftaran|"
+        r"batas\s+(?:akhir\s+)?pendaftaran|ditutup|tutup|oprec)\b",
+        line,
+        re.I,
+    ):
+        if re.search(
+            r"\b(?:pendaftaran\s+dibuka|dibuka\s+(?:mulai\s+)?|"
+            r"pembukaan\s+pendaftaran|mulai\s+pendaftaran)\b",
+            line,
+            re.I,
+        ) and not re.search(r"\b(?:ditutup|tutup|deadline|batas)\b", line, re.I):
+            return "registration_open", False
+        return "registration_close", False
+    return None, False
+
+
+def _event_dict(kind, day, end_day, at, tz, source, revised):
+    if at and end_day is None:
+        day = at.date()
+    return dict(
+        kind=kind,
+        date=day.isoformat(),
+        endDate=end_day.isoformat() if end_day else None,
+        at=at.isoformat() if at else None,
+        timezone=tz,
+        precision="minute" if at else "date",
+        source=source,
+        revised=bool(revised),
+    )
+
+
+def _expr_events(kind, revised, expr, source):
+    start, end = expr["start"], expr["end"]
+    start_at, start_tz = expr["start_at"], expr["start_tz"]
+    end_at, end_tz = expr["end_at"], expr["end_tz"]
+    if kind == "registration_close" and end:
+        if revised:
+            return [
+                _event_dict(
+                    "registration_open",
+                    start_at.date() if start_at else start,
+                    end_at.date() if end_at else end,
+                    start_at,
+                    start_tz,
+                    source,
+                    False,
+                ),
+                _event_dict(
+                    "registration_close",
+                    end,
+                    None,
+                    end_at,
+                    end_tz,
+                    source,
+                    True,
+                ),
+            ]
+        return [
+            _event_dict(
+                "registration_open",
+                start_at.date() if start_at else start,
+                end_at.date() if end_at else end,
+                start_at,
+                start_tz,
+                source,
+                False,
+            ),
+            _event_dict(
+                "registration_close",
+                end,
+                None,
+                end_at,
+                end_tz,
+                source,
+                False,
+            ),
+        ]
+    if kind == "registration_open" and end:
+        return _expr_events("registration_close", revised, expr, source)
+    if end:
+        at = end_at or start_at
+        tz = end_tz if end_at else start_tz
+        return [
+            _event_dict(
+                kind,
+                start_at.date() if start_at else start,
+                end_at.date() if end_at else end,
+                at,
+                tz,
+                source,
+                revised,
+            )
+        ]
+    return [
+        _event_dict(
+            kind,
+            start,
+            None,
+            start_at,
+            start_tz,
+            source,
+            revised,
+        )
+    ]
+
+
+def _parse_source_events(text, source):
+    if not isinstance(text, str):
+        return []
+    lines = []
+    for raw in text.splitlines():
+        cleaned = (
+            re.sub(r"~[^~\n]{1,60}~", "", raw)
+            .replace("*", "")
+            .replace("_", "")
+            .strip()
+        )
+        for part in cleaned.split(";"):
+            part = part.strip()
+            if part:
+                lines.append(part)
+    events = []
+    pending_kind, pending_revised = None, False
+    for idx, line in enumerate(lines):
+        kind, revised = _line_kind(line)
+        exprs = _date_exprs(line)
+        if not exprs:
+            if kind:
+                if revised:
+                    pending_kind, pending_revised = kind, True
+                elif not pending_revised:
+                    pending_kind, pending_revised = kind, revised
+            continue
+        if kind is None:
+            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""
+            if nxt and not _date_exprs(nxt):
+                kind, revised = _line_kind(nxt)
+            if kind is None:
+                prev = lines[idx - 1] if idx else ""
+                if prev and not _date_exprs(prev):
+                    kind, revised = _line_kind(prev)
+            if kind is None and pending_kind:
+                kind, revised = pending_kind, pending_revised
+        if kind is None:
+            continue
+        if pending_kind == kind and pending_revised:
+            revised = True
+        if kind == "registration_close":
+            pending_kind, pending_revised = None, False
+        elif not pending_revised:
+            pending_kind, pending_revised = None, False
+        ext = (
+            re.search(r"\b(?:extended|extend|diperpanjang|perpanjangan)\b", line, re.I)
+            if revised
+            else None
+        )
+        for expr in exprs:
+            expr_revised = revised
+            if ext and len(exprs) > 1:
+                expr_revised = expr["span"][0] >= ext.start()
+            events.extend(_expr_events(kind, expr_revised, expr, source))
+    return events
+
+
+def _dedup_events(events):
+    best = {}
+    for ev in events:
+        key = (
+            ev["kind"],
+            ev["date"],
+            ev["endDate"],
+            ev["at"],
+            ev["timezone"],
+            ev["precision"],
+            ev["revised"],
+        )
+        old = best.get(key)
+        if old is None or SOURCE_PRIORITY.get(ev["source"], 9) < SOURCE_PRIORITY.get(
+            old["source"], 9
+        ):
+            best[key] = ev
+    return sorted(
+        best.values(),
+        key=lambda e: (
+            e["date"],
+            e["endDate"] or "",
+            e["kind"],
+            e["at"] or "",
+            e["source"],
+        ),
+    )
+
+
+def parse_schedule(text, now, pub, kind, facts=None):
+    raw = _parse_source_events(text, "announcement")
+    for fact in facts or []:
+        if not isinstance(fact, dict):
+            continue
+        text = fact.get("text")
+        if not isinstance(text, str):
+            continue
+        source = fact.get("source") or "guide"
+        if source not in SOURCE_PRIORITY:
+            source = "guide"
+        raw.extend(_parse_source_events(text, source))
+    closes = [e for e in raw if e["kind"] == "registration_close"]
+    opens = [e for e in raw if e["kind"] == "registration_open"]
+    announcement_closes = [e for e in closes if e["source"] == "announcement"]
+    revised_announcement = [e for e in announcement_closes if e["revised"]]
+    announcement_conflict = False
+    extended = []
+    if kind == "extension" and revised_announcement:
+        revised_dates = {e["date"] for e in revised_announcement}
+        latest = max(revised_dates)
+        if len(revised_dates) == 1 and not any(
+            e["date"] > latest for e in announcement_closes if not e["revised"]
+        ):
+            extended = revised_announcement
+        else:
+            extended = revised_announcement
+            announcement_conflict = True
+    effective = extended or [e for e in closes if not e["revised"]]
+    # Merge same-date closes from multiple sources; a verified time may fill a
+    # date-only announcement, but conflicting times remain a conflict.
+    by_date = {}
+    for ev in effective:
+        by_date.setdefault(ev["date"], []).append(ev)
+    merged_closes = []
+    conflict = announcement_conflict
+    for day, group in sorted(by_date.items()):
+        timed = [e for e in group if e["at"]]
+        if timed:
+            times = {e["at"] for e in timed}
+            if len(times) > 1:
+                conflict = True
+            chosen = sorted(
+                timed,
+                key=lambda e: SOURCE_PRIORITY.get(e["source"], 9),
+            )[0]
+        else:
+            chosen = sorted(
+                group,
+                key=lambda e: SOURCE_PRIORITY.get(e["source"], 9),
+            )[0]
+        merged_closes.append(chosen)
+    if len(merged_closes) > 1:
+        conflict = True
+    dl = None
     at = None
-    if len(hours) == 1:
-        hh, mm, zone = hours.pop()
-        at = datetime(
-            dl.year,
-            dl.month,
-            dl.day,
-            hh,
-            mm,
-            tzinfo=timezone(timedelta(hours={"WIB": 7, "WITA": 8, "WIT": 9}[zone])),
-        ).astimezone(WIB)
-        dl = at.date()
-    if dl < now.date() or (at and now >= at):
-        return "closed", dl, at
-    return (
-        ("open" if kind in ("recruitment", "extension", "initiator") else "verify"),
-        dl,
-        at,
+    if len(merged_closes) == 1 and not conflict:
+        chosen = merged_closes[0]
+        dl = date.fromisoformat(chosen["date"])
+        if chosen["at"]:
+            at = datetime.fromisoformat(chosen["at"])
+    if kind in ("cancellation", "closing"):
+        status = "closed"
+        at = None
+    elif conflict:
+        status = "verify"
+        dl = None
+        at = None
+    elif not dl:
+        status = "unknown"
+    elif pub and (dl - pub.date()).days > 60:
+        status = "verify"
+        dl = None
+        at = None
+    elif dl < now.date() or (at and now >= at):
+        status = "closed"
+    else:
+        status = "open" if kind in ("recruitment", "extension", "initiator") else "verify"
+    starts = None
+    open_events = list(opens)
+    if extended:
+        open_events = [e for e in opens if not e["revised"]]
+    open_dates = sorted({e["date"] for e in open_events})
+    if open_dates and not conflict and dl and (len(open_dates) == 1 or extended):
+        candidate = date.fromisoformat(open_dates[0])
+        if candidate <= dl:
+            starts = candidate
+    # Build final event list: effective registration events plus other events.
+    final = []
+    if extended:
+        final.extend(e for e in raw if e["kind"] == "registration_close")
+        final.extend(
+            dict(e, endDate=dl.isoformat()) if dl else e
+            for e in open_events
+            if e["kind"] == "registration_open"
+        )
+    elif conflict:
+        final.extend(merged_closes)
+        final.extend(open_events)
+    else:
+        final.extend(merged_closes)
+        final.extend(open_events)
+    final.extend(
+        e
+        for e in raw
+        if e["kind"] not in ("registration_open", "registration_close")
+    )
+    events = _dedup_events(final)
+    return dict(status=status, deadline=dl, deadlineAt=at, starts=starts, events=events)
+
+
+def schedule(text, now, pub, kind):
+    result = parse_schedule(text, now, pub, kind)
+    return result["status"], result["deadline"], result["deadlineAt"]
+
+
+def _schedule_facts(item):
+    facts = []
+    for fact in item.get("guideFacts") or []:
+        if isinstance(fact, dict):
+            facts.append(dict(fact, source="guide"))
+    for fact in item.get("posterFacts") or []:
+        if isinstance(fact, dict):
+            facts.append(dict(fact, source="poster"))
+    return facts
+
+
+def _apply_schedule(item, now):
+    result = parse_schedule(
+        item.get("body") or "",
+        now,
+        date_time(item.get("publishedAt")),
+        item.get("kind") or "unknown",
+        facts=_schedule_facts(item),
+    )
+    dl, at = result["deadline"], result["deadlineAt"]
+    item.update(
+        status=result["status"],
+        deadline=dl.isoformat() if dl else None,
+        deadlineAt=at.isoformat() if at else None,
+        daysLeft=(dl - now.date()).days if dl else None,
+        starts=result["starts"].isoformat() if result["starts"] else None,
+        events=result["events"],
     )
 
 
@@ -407,7 +874,7 @@ def classify(text, kind):
     if kind in ("cancellation", "seeking_team", "sales"):
         return kind
     de = re.sub(
-        r"(?:no|tanpa|tidak|tak) (?:ada )?(?:extend(?:ed)?|perpanjangan)",
+        r"(?:no|tanpa|tidak|tak) (?:ada )?(?:extend(?:ed)?|diperpanjang|perpanjangan)",
         "",
         text.lower(),
     )
@@ -502,30 +969,242 @@ def geo(s):
     return None
 
 
-def heading(text, team, loc):
-    # Prefer the team in a short heading; avoid inferring it from a URL or contact.
-    lines = [literal(part) for part in text[:460].splitlines() if literal(part)]
-    for t in [team or ""] + lines[:4]:
-        s = re.sub(
-            r"\b(?:extended|extend|oprec|open recruitment|rekrutmen terbuka|anggota tim|tim kkn[- ]?ppm|kkn[- ]?ppm|ugm|(?:tim )?kkn|tim|periode\s*(?:[iv]+|\d)|tahun|20\d\d|last call|last day|hari terakhir|info extended|is calling|dibuka|open opportunity|close recruitment|open submission|pengusung|h-\d+)\b",
-            " ",
-            literal(t),
-            flags=re.I,
+GENERIC_WORDS = {
+    "progress",
+    "last",
+    "day",
+    "call",
+    "coming",
+    "soon",
+    "bidding",
+    "bid",
+    "open",
+    "recruitment",
+    "recruit",
+    "oprec",
+    "rekrutmen",
+    "terbuka",
+    "pendaftaran",
+    "registration",
+    "info",
+    "terbaru",
+    "update",
+    "updated",
+    "extended",
+    "extend",
+    "perpanjangan",
+    "deadline",
+    "tenggat",
+    "closing",
+    "penutupan",
+    "hari",
+    "terakhir",
+    "segera",
+    "new",
+    "announcement",
+    "pengumuman",
+    "halo",
+    "hallo",
+    "hai",
+    "hey",
+    "assalamualaikum",
+    "assalamu",
+    "alaikum",
+    "sampurasun",
+    "kabar",
+    "kesempatan",
+    "chance",
+    "don",
+    "t",
+    "miss",
+    "jangan",
+    "lewatkan",
+    "we",
+    "are",
+    "hiring",
+    "re",
+    "dibuka",
+    "opportunity",
+    "submission",
+    "close",
+    "calling",
+    "is",
+    "tim",
+    "kkn",
+    "ppm",
+    "ugm",
+    "pengusung",
+    "mencari",
+    "seeking",
+    "team",
+    "penawaran",
+    "lelang",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "periode",
+    "period",
+    "putaran",
+    "batch",
+    "gelombang",
+    "tahun",
+    "anggota",
+    "divisi",
+    "untuk",
+    "sobat",
+    "kami",
+    "semua",
+    "bersama",
+    "dpl",
+    "bagaimana",
+    "selamat",
+    "timeline",
+    "menunggu",
+    "baca",
+    "pendaftar",
+    "kriteria",
+    "dicari",
+    "waktu",
+}
+GENERIC_TITLE_RE = re.compile(
+    r"^(?:progress|last\s+day|last\s+call|coming\s+soon|coming|soon|bidding|bid|"
+    r"open|open\s+recruitment|open\s+recruit|oprec|recruitment|rekrutmen|"
+    r"rekrutmen\s+terbuka|pendaftaran|registration|info|info\s+terbaru|update|"
+    r"updated|extended|extend|perpanjangan|deadline|tenggat|closing|penutupan|"
+    r"penutupan\s+pendaftaran|hari\s+terakhir|segera|new|terbaru|announcement|"
+    r"pengumuman|pengumuman\s+terbaru|halo|hallo|hai|hey|assalamualaikum|"
+    r"assalamu'?alaikum|sampurasun|kabar|kesempatan|kesempatan\s+terakhir|"
+    r"last\s+chance|don'?t\s+miss|jangan\s+lewatkan|we\s+are\s+hiring|"
+    r"we'?re\s+hiring|dibuka|open\s+opportunity|open\s+submission|"
+    r"close\s+recruitment|info\s+extended|is\s+calling|tim|kkn|kkn\s+ppm|"
+    r"kkn-ppm|ugm|tim\s+kkn|tim\s+kkn\s+ppm|tim\s+kkn-ppm|tim\s+kkn\s+ugm|"
+    r"kkn\s+ugm|kkn\s+ppm\s+ugm|pengusung|open\s+pengusung|tim\s+pengusung|"
+    r"mencari\s+tim|seeking\s+team|penawaran|lelang)$",
+    re.I,
+)
+
+
+def _words(s):
+    return re.sub(r"[^a-z0-9]+", " ", literal(s).casefold()).strip()
+
+
+def is_generic_title(title):
+    t = _words(title)
+    if not t:
+        return True
+    if GENERIC_TITLE_RE.fullmatch(t):
+        return True
+    tokens = t.split()
+    meaningful = [x for x in tokens if x not in GENERIC_WORDS and not x.isdigit()]
+    return not meaningful
+
+
+CONTACT_HEADING = re.compile(
+    r"\b(?:narahubung|contact(?:\s+person)?|cp|hubungi(?:\s+kami)?|"
+    r"kontak(?:\s+person)?|whatsapp|telepon|telp|phone|email|instagram)\b",
+    re.I,
+)
+
+
+def is_known_name(title):
+    if not title or title.startswith("KKN · ") or title == "Pengumuman KKN":
+        return False
+    if CONTACT_HEADING.search(literal(title)):
+        return False
+    return not is_generic_title(title)
+
+
+def corroborated(value, text):
+    v = re.sub(r"[^a-z0-9]+", "", literal(value).casefold())
+    return bool(v) and v in re.sub(r"[^a-z0-9]+", "", literal(text).casefold())
+
+
+def clean_name(value):
+    s = re.sub(
+        r"\b(?:extended|extend|oprec|open\s+recruit\w*|recruitmen\w*|rekrutmen terbuka|"
+        r"anggota tim|tim kkn[- ]?ppm|kkn[- ]?ppm|ugm|(?:tim )?kkn|tim|"
+        r"periode\s*(?:[iv]+|\d)|tahun|20\d\d|last call|last day|hari terakhir|"
+        r"info extended|is calling|dibuka|open opportunity|close recruitment|"
+        r"open submission|pengusung|h-\d+|progress|coming soon|coming|soon|"
+        r"bidding|bid|segera|update|info|pengumuman|pendaftaran|recruitment|"
+        r"rekrutmen|registration|(?:\d+\s*)?(?:hours?|hrs?|minutes?|mins?|days?)\s+left)\b",
+        " ",
+        literal(value),
+        flags=re.I,
+    )
+    s = literal(s)
+    if (
+        3 <= len(s) <= 50
+        and not is_generic_title(s)
+        and not DATE.search(s)
+        and not re.search(
+            r"\b\d{1,2}\s*(?:[-–—]|s\.?d\.?|sampai|hingga)?\s*"
+            r"(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|mei|jun|jul|agu|agt|sep|okt|nov|des)[a-z]*\b",
+            s,
+            re.I,
         )
-        s = literal(s)
-        if (
-            3 <= len(s) <= 50
-            and re.fullmatch(r"[A-Z0-9 '–\-&#]+", s.upper())
-            and not re.search(
-                r"\b(?:halo|assalam|hey|hai|terbuka|kriteria|penutupan|oprec|dicari|pendaftaran|waktu|tim|open|untuk|sobat|kami|semua|bersama|divisi|dpl|sampurasun|kabar|bagaimana|hallo|anggota|kkn|selamat|rekrutmen|timeline|assalamualaikum|terakhir|kesempatan|info|menunggu|baca|pendaftar)\b",
-                s,
-                re.I,
-            )
+        and not URL.search(s)
+        and not CONTACT.search(s)
+        and not CONTACT_HEADING.search(s)
+        and not re.search(r"[.!?]\s*$", s)
+        and not re.match(r"^\d+[.)]\s", s)
+        and len(s.split()) <= 8
+        and not re.search(
+            r"\b(?:halo|assalam|hey|hai|terbuka|kriteria|penutupan|oprec|dicari|"
+            r"pendaftaran|waktu|tim|open|untuk|sobat|kami|semua|bersama|divisi|"
+            r"dpl|sampurasun|kabar|bagaimana|hallo|anggota|kkn|selamat|rekrutmen|"
+            r"timeline|assalamualaikum|terakhir|kesempatan|info|menunggu|baca|"
+            r"pendaftar|progress|coming|soon|bidding|berkoordinasi|koordinasi|"
+            r"pemda|sudah)\b",
+            s,
+            re.I,
+        )
+    ):
+        return s.title() if s.isupper() else s
+    return None
+
+
+def heading(text, team, loc):
+    # Prefer a corroborated team in a short heading; never infer from URL/contact.
+    lines = [literal(part) for part in text[:600].splitlines() if literal(part)]
+    candidates = []
+    if team and corroborated(team, text):
+        candidates.append(team)
+    candidates.extend(lines[:6])
+    location_names = {
+        name.casefold() for name in (*PROVINCES, *DISTRICTS)
+    }
+    explicit_loc = None
+    for line in lines[:6]:
+        if re.search(r"\b(?:kecamatan|kabupaten|kota)\b", line, re.I) and (
+            "," in line
+            or len(re.findall(r"\b(?:kecamatan|kabupaten|kota)\b", line, re.I)) >= 2
         ):
-            return s.title() if s.isupper() else s
-    if loc:
-        return "KKN · " + loc[:72]
-    return lines[0][:85] if lines else "Pengumuman KKN"
+            if len(line) > 90 or re.search(r"[.!?]\s*$", line):
+                m = re.search(
+                    r"\b(?:Kecamatan|Kabupaten|Kota)\b[^.!?\n]{0,80}", line, re.I
+                )
+                if m:
+                    explicit_loc = explicit_loc or m[0].strip(" ,")
+            else:
+                explicit_loc = explicit_loc or line
+    for candidate in candidates:
+        if explicit_loc and candidate == explicit_loc:
+            continue
+        s = clean_name(candidate)
+        if (
+            s
+            and not is_generic_title(s)
+            and s.casefold() not in location_names
+        ):
+            return s
+    province_names = {name.casefold() for name in PROVINCES}
+    loc_is_specific = bool(loc) and loc.casefold() not in province_names
+    fallback = loc if loc_is_specific else (explicit_loc or loc)
+    if fallback:
+        return "KKN · " + fallback[:72]
+    return "Pengumuman KKN"
 
 
 def useful_fact(topic, s):
@@ -536,8 +1215,21 @@ def useful_fact(topic, s):
         "Biaya": r"\brp\.?\s*\d|biaya (transportasi|hidup)|dana pribadi|besaran iuran",
         "Syarat": r"bersedia|mahasiswa aktif|menguasai|wajib|diutamakan|berkomitmen|memiliki kemampuan",
         "Jadwal": r"\d",
+        "Profil": r"\b(?:profil(?:\s+tim)?|tentang\s+tim|deskripsi\s+tim|gambaran\s+umum)\b",
+        "Tema": r"\b(?:tema(?:\s+(?:besar|kegiatan|program|kkn))?)\b",
+        "Program kerja": r"\b(?:program\s+kerja|program\s+unggulan|rencana\s+program|program\s+kegiatan|proker)\b",
+        "Lokasi": r"\b(?:lokasi|destinasi|kecamatan|kabupaten|kota|provinsi)\b",
     }
     if topic not in rules or not re.search(rules[topic], s, re.I):
+        if not (topic == "Lokasi" and geo(s)):
+            return False
+    if topic in NEW_FACT_TOPICS and not _meaningful_fact(topic, s):
+        return False
+    if re.search(
+        r"kontak disamarkan|https?://|wa\.me|@|\d{8}|narahubung|contact person",
+        s,
+        re.I,
+    ):
         return False
     if topic == "Divisi" and re.search(
         r"berkoordinasi|bersama divisi|divisi lain", s, re.I
@@ -584,20 +1276,32 @@ def project(row, cache, now):
     else:
         evidence = {}
     facts = []
-    for fact in evidence.get("evidence", []):
+    seen_facts = set()
+    raw_evidence = evidence.get("evidence", [])
+    if not isinstance(raw_evidence, list):
+        raw_evidence = []
+    for fact in raw_evidence:
+        if not isinstance(fact, dict):
+            continue
+        topic = fact.get("topic")
         s = literal(fact.get("text", ""))
         if (
-            (evidence.get("hermes") or useful_fact(fact.get("topic"), s))
+            topic in FACT_TOPICS
+            and (evidence.get("hermes") or useful_fact(topic, s))
             and type(fact.get("page")) is int
             and len(s) > 3
+            and _meaningful_fact(topic, s)
             and not re.search(
                 r"kontak disamarkan|https?://|wa.me|@|\d{8}|narahubung|contact person",
                 s,
                 re.I,
             )
         ):
-            facts.append(dict(page=fact["page"], topic=fact["topic"], text=s[:230]))
-    facts = facts[:8]
+            key = (topic, s)
+            if key in seen_facts:
+                continue
+            seen_facts.add(key)
+            facts.append(dict(page=fact["page"], topic=topic, text=s))
     period, year = an.get("period"), an.get("year")
     p = re.search(
         r"\b(?:periode|period|P)\s*(IV|III|II|I|[1-4])\b(?:\s*[-/:]?\s*(?:tahun\s*)?(20\d\d))?",
@@ -614,8 +1318,18 @@ def project(row, cache, now):
         y = re.search(r"\b20\d{2}\b", text[:130])
         if y and not DATE.search(text[:130]):
             year = int(y[0])
-    status, dl, at = schedule(text, now, pub, kind)
-    loc = literal(an.get("location")) or None
+    result = parse_schedule(
+        text, now, pub, kind, facts=[dict(f, source="guide") for f in facts]
+    )
+    status, dl, at = result["status"], result["deadline"], result["deadlineAt"]
+    raw_loc = literal(an.get("location")) or None
+    loc = None
+    if raw_loc and not is_generic_title(raw_loc):
+        stripped = re.sub(
+            r"^(?:kabupaten|kota|kecamatan|desa)\s+", "", raw_loc, flags=re.I
+        )
+        if corroborated(raw_loc, text) or corroborated(stripped, text):
+            loc = raw_loc
     province = geo((loc or "") + "\n" + text[:1250])
     if not loc:
         district = DIST_RE.search(text[:1250])
@@ -641,7 +1355,8 @@ def project(row, cache, now):
         k for k, v in ROLES.items() if re.search(r"\b(?:" + v + r")\b", role_text, re.I)
     ]
     programs, exclusions, clusters, broad = academic(text)
-    theme = literal(an.get("theme")) or None
+    profile_summary, program_plans, theme_evidence = _evidence_fields(facts)
+    theme = _meaningful_value(an.get("theme")) or theme_evidence
     source = row["source_url"]
     if not source or not re.fullmatch(re.escape(CHANNEL) + r"(?:/\d+)?", source):
         source = CHANNEL
@@ -652,10 +1367,11 @@ def project(row, cache, now):
             province or "",
             *roles,
             theme or "",
+            profile_summary or "",
+            *program_plans,
             *programs,
             *clusters,
             *(f["text"] for f in facts),
-            text,
         ]
     )
     return dict(
@@ -665,6 +1381,8 @@ def project(row, cache, now):
         location=loc,
         roles=roles,
         theme=theme,
+        profileSummary=profile_summary,
+        programPlans=program_plans,
         period=period,
         year=year,
         kind=kind,
@@ -672,6 +1390,8 @@ def project(row, cache, now):
         deadline=dl.isoformat() if dl else None,
         deadlineRaw=None,
         deadlineAt=at.isoformat() if at else None,
+        starts=result["starts"].isoformat() if result["starts"] else None,
+        events=result["events"],
         status=status,
         daysLeft=(dl - now.date()).days if dl else None,
         publishedAt=pub.isoformat() if pub else None,
@@ -697,71 +1417,182 @@ def project(row, cache, now):
     )
 
 
+def _ledger_files(record):
+    if not isinstance(record, dict):
+        return []
+    files = []
+    if isinstance(record.get("file"), str):
+        files.append(record["file"])
+    variants = record.get("variants")
+    if isinstance(variants, list):
+        for variant in variants:
+            if isinstance(variant, str):
+                files.append(variant)
+            elif isinstance(variant, dict):
+                for key in ("file", "name", "path"):
+                    if isinstance(variant.get(key), str):
+                        files.append(variant[key])
+                        break
+    elif isinstance(variants, dict):
+        for variant in variants.values():
+            if isinstance(variant, str):
+                files.append(variant)
+            elif isinstance(variant, dict):
+                for key in ("file", "name", "path"):
+                    if isinstance(variant.get(key), str):
+                        files.append(variant[key])
+                        break
+    return list(dict.fromkeys(files))
+
+
 def enrich_guides(guides, root):
-    # Join through the currently resolved PDF, not a mutable short URL alone.
+    # A multi-file guide link can contain different revisions. Use only shared facts until resolved.
     try:
         results = json.loads((root / "hermes/results.json").read_text())
         ledger = json.loads((root / "sources.json").read_text())
     except (OSError, ValueError):
         return
+    if not isinstance(results, dict) or not isinstance(ledger, dict):
+        return
     for guide in guides.values():
+        if not isinstance(guide, dict):
+            continue
         record = ledger.get(guide.get("url"), {})
-        name = record.get("file")
-        if not name or not re.fullmatch(r"[0-9a-f]{64}\.pdf", name):
-            continue
-        result = results.get(name, {})
-        if result.get("model") not in {"gpt-6.2-sol","deepseek-flash-1214"} or not result.get("facts"):
-            continue
-        valid = [
-            x
-            for x in result["facts"]
-            if x.get("topic")
-            in {"Prodi", "Divisi", "Berkas", "Jadwal", "Syarat", "Biaya"}
-            and type(x.get("page")) is int
-            and 0 < x["page"] <= guide.get("pages", 0)
-            and 12 <= len(x.get("text", "")) <= 230
-        ]
+        pages = guide.get("pages")
+        if type(pages) is not int:
+            pages = 0
+        valid = []
+        variants = []
+        methods = []
+        names = [name for name in _ledger_files(record) if re.fullmatch(r"[0-9a-f]{64}\.pdf", name)]
+        for name in names:
+            if not isinstance(name, str) or not re.fullmatch(
+                r"[0-9a-f]{64}\.pdf", name
+            ):
+                continue
+            result = results.get(name)
+            if not isinstance(result, dict):
+                continue
+            if result.get("model") not in {"gpt-6.2-sol", "deepseek-flash-1214"}:
+                continue
+            raw_facts = result.get("facts")
+            if not isinstance(raw_facts, list):
+                continue
+            variant_valid = []
+            seen = set()
+            for x in raw_facts:
+                if not isinstance(x, dict):
+                    continue
+                topic, page, text = x.get("topic"), x.get("page"), x.get("text")
+                if topic not in FACT_TOPICS:
+                    continue
+                if type(page) is not int or not (0 < page <= pages):
+                    continue
+                if not isinstance(text, str) or len(text) < 12:
+                    continue
+                if CONTACT.search(text) or URL.search(text) or re.search(
+                    r"kontak disamarkan|https?://|wa\.me|@|\d{8}|narahubung|contact person",
+                    text,
+                    re.I,
+                ):
+                    continue
+                s = literal(text)
+                if len(s) < 12 or not _meaningful_fact(topic, s):
+                    continue
+                key = (topic, s)
+                if key in seen:
+                    continue
+                seen.add(key)
+                variant_valid.append(dict(page=page, topic=topic, text=s))
+            if variant_valid:
+                variants.append(variant_valid)
+                if result.get("method"):
+                    methods.append(result["method"])
+        if len(names) == 1 and variants:
+            valid = variants[0]
+        elif len(names) > 1:
+            guide.pop("evidence", None)
+            guide.pop("hermes", None)
+            if len(variants) == len(names):
+                common = set.intersection(*[{(f["topic"], f["text"]) for f in v} for v in variants])
+                valid = [f for f in variants[0] if (f["topic"], f["text"]) in common]
         if valid:
-            guide.update(hermes=True, evidence=valid, method=result["method"])
+            guide.update(
+                hermes=True,
+                evidence=valid,
+                method=methods[0] if methods else None,
+            )
 
 
-def poster_quotes(root, items, rows):
+def poster_quotes(root, items, rows, now=None):
     """Join only the current public revision, never export the transcription."""
+    now = now or datetime.now(WIB)
     ledger = root / "posters.json"
     evidence = root / "evidence.json"
     originals = {
-        hashlib.sha256(r["external_id"].encode()).hexdigest()[:10]: r["body"]
+        hashlib.sha256((r["external_id"] or "").encode()).hexdigest()[:10]: (
+            r["body"] or ""
+        )
         for r in rows
     }
-    refs = json.loads(ledger.read_text()) if ledger.exists() else {}
-    facts = json.loads(evidence.read_text()) if evidence.exists() else {}
+    try:
+        refs = json.loads(ledger.read_text()) if ledger.exists() else {}
+        facts = json.loads(evidence.read_text()) if evidence.exists() else {}
+    except (OSError, ValueError):
+        refs, facts = {}, {}
+    if not isinstance(refs, dict):
+        refs = {}
+    if not isinstance(facts, dict):
+        facts = {}
     for i in items:
         i["posterFacts"] = []
+        original = originals.get(i.get("id"))
+        if original is None:
+            continue
         ref = refs.get(i["id"], {})
-        if ref.get("body") != hashlib.sha256(originals[i["id"]].encode()).hexdigest():
+        if not isinstance(ref, dict):
             continue
-        result = facts.get(ref.get("meta", {}).get("sha256"), {})
-        if result.get("model") not in {"gpt-6.2-sol","deepseek-flash-1214"}:
+        if ref.get("body") != hashlib.sha256(original.encode()).hexdigest():
             continue
-        for x in result.get("facts", [])[:6]:
-            s = literal(x.get("text", ""))
-            if x.get("topic") not in {
-                "Prodi",
-                "Divisi",
-                "Berkas",
-                "Jadwal",
-                "Syarat",
-                "Biaya",
-            }:
+        meta = ref.get("meta")
+        digest = meta.get("sha256") if isinstance(meta, dict) else None
+        result = facts.get(digest, {})
+        if not isinstance(result, dict):
+            continue
+        if result.get("model") not in {"gpt-6.2-sol", "deepseek-flash-1214"}:
+            continue
+        raw_facts = result.get("facts")
+        if not isinstance(raw_facts, list):
+            raw_facts = []
+        seen = set()
+        for x in raw_facts:
+            if not isinstance(x, dict):
                 continue
-            if not 12 <= len(s) <= 230 or re.search(
-                r"kontak disamarkan|https?://|wa.me|@|\d{7}|narahubung|contact person",
+            topic = x.get("topic")
+            raw_text = x.get("text", "")
+            if topic not in FACT_TOPICS or not isinstance(raw_text, str):
+                continue
+            s = literal(raw_text)
+            if len(s) < 12 or not _meaningful_fact(topic, s):
+                continue
+            if CONTACT.search(raw_text) or URL.search(raw_text) or re.search(
+                r"kontak disamarkan|https?://|wa\.me|@|\d{7}|narahubung|contact person",
                 s,
                 re.I,
             ):
                 continue
-            i["posterFacts"].append({"topic": x["topic"], "text": s})
-            i["search"] += " " + s.casefold()
+            key = (topic, s)
+            if key in seen:
+                continue
+            seen.add(key)
+            i["posterFacts"].append({"topic": topic, "text": s})
+            i["search"] = " ".join(
+                ((i.get("search") or "") + " " + s.casefold()).split()
+            )
+        if "body" in i:
+            _apply_schedule(i, now)
+    for i in items:
+        _apply_evidence_fields(i)
 
 
 def export(db_path):
@@ -791,36 +1622,113 @@ def export(db_path):
     items = [i for row in rows if (i := project(row, guides, now))]
     if not items or len(items) != len({i["id"] for i in items}):
         raise ValueError("No public posts or conflicting IDs")
-    poster_quotes(db.parent / "vision", items, rows)
+    poster_quotes(db.parent / "vision", items, rows, now)
+
+    def identity(i):
+        return (
+            i["title"] if is_known_name(i["title"]) else None,
+            i["province"],
+            i["period"],
+            i["year"],
+        )
+
+    apply_key = {}
+    for i in items:
+        if i.get("applyUrl"):
+            apply_key[i["id"]] = (
+                "apply",
+                i["applyUrl"],
+                i["period"],
+                i["year"],
+            )
+    identity_applies = defaultdict(set)
+    for i in items:
+        key = apply_key.get(i["id"])
+        if key and key[0] == "apply":
+            identity_applies[identity(i)].add(key)
+    guide_identities = defaultdict(set)
+    for i in items:
+        if i.get("guideUrl"):
+            guide_identities[i["guideUrl"]].add(identity(i))
+    generic_guides = {
+        url for url, identities in guide_identities.items() if len(identities) > 1
+    }
     groups = defaultdict(list)
-    identity = defaultdict(set)
     for i in items:
-        if i["applyUrl"]:
-            identity[i["title"], i["province"], i["period"], i["year"]].add(
-                i["applyUrl"]
-            )
-    for i in items:
-        key = i["applyUrl"] or i["guideUrl"]
-        # Linkless reposts can only join a uniquely identified dated campaign.
-        candidates = identity[i["title"], i["province"], i["period"], i["year"]]
-        if (
-            not key
-            and len(candidates) == 1
-            and i["province"]
-            and i["year"]
-            and i["period"]
-            and not i["title"].startswith("KKN ·")
-        ):
-            key = next(iter(candidates))
+        key = apply_key.get(i["id"])
         if not key:
-            key = (
-                hashlib.sha256(i["body"].encode()).hexdigest() if i["body"] else i["id"]
-            )
-        groups[key, i["period"], i["year"]].append(i)
+            ident = identity(i)
+            known_title, province, period, year = ident
+            candidates = identity_applies.get(ident, set())
+            if (
+                len(candidates) == 1
+                and known_title
+                and province
+                and period
+                and year
+                and is_known_name(i["title"])
+            ):
+                key = next(iter(candidates))
+            elif (
+                i.get("guideUrl")
+                and i["guideUrl"] not in generic_guides
+                and known_title
+                and province
+                and period
+                and year
+            ):
+                key = ("guide", i["guideUrl"], known_title, province, period, year)
+            else:
+                key = (
+                    "body",
+                    hashlib.sha256(i["body"].encode()).hexdigest()
+                    if i["body"]
+                    else i["id"],
+                    period,
+                    year,
+                )
+        groups[key].append(i)
     for group in groups.values():
+        group.sort(key=lambda x: x.get("publishedAt") or "", reverse=True)
+        latest = group[0]
+        canonical_title = next(
+            (x["title"] for x in group if is_known_name(x["title"])), latest["title"]
+        )
+        location_item = next((x for x in group if x.get("location")), None)
+        if (
+            not any(is_known_name(x["title"]) for x in group)
+            and location_item
+        ):
+            canonical_title = next(
+                (
+                    x["title"]
+                    for x in group
+                    if x["title"].startswith("KKN · ")
+                ),
+                "KKN · " + location_item["location"][:72],
+            )
         for i in group:
-            i["latestId"] = group[0]["id"]
+            i["latestId"] = latest["id"]
             i["repeatCount"] = len(group)
+            if canonical_title and i["title"] != canonical_title:
+                i["title"] = canonical_title
+                i["search"] = " ".join(
+                    ((i.get("search") or "") + " " + canonical_title.casefold()).split()
+                )
+            if location_item:
+                loc = location_item["location"]
+                prov = location_item.get("province")
+                if i.get("location") != loc:
+                    i["location"] = loc
+                    i["search"] = " ".join(
+                        ((i.get("search") or "") + " " + loc.casefold()).split()
+                    )
+                if prov and i.get("province") != prov:
+                    i["province"] = prov
+                    i["region"] = REGION.get(prov)
+                    i["search"] = " ".join(
+                        ((i.get("search") or "") + " " + prov.casefold()).split()
+                    )
     items.sort(
         key=lambda i: (
             {"open": 0, "unknown": 1, "verify": 2, "closed": 3}[i["status"]],

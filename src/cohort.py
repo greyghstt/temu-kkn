@@ -9,17 +9,64 @@ BY_NAME = {key.casefold(): entry['name'] for entry in CATALOG for key in [entry[
 def prepare(item):
     from eligibility import enrich
     flags = enrich(item, CATALOG)
-    canonical = lambda values: {BY_NAME.get(p.casefold(), p) for p in values}
-    excluded = canonical(item['excludedPrograms'] + flags['excludedPrograms'])
-    programs = canonical(item['programs'] +
-                         flags['preferredPrograms'] + flags['requiredPrograms']) - excluded
+
+    def canonical(values):
+        result = set()
+        for value in values or []:
+            if not value:
+                continue
+            text = str(value)
+            result.add(BY_NAME.get(text.casefold(), text))
+        return result
+
+    existing_excluded = canonical(item.get('excludedPrograms'))
+    existing_required = canonical(item.get('requiredPrograms'))
+    existing_preferred = canonical(item.get('preferredPrograms'))
+    existing_mentioned = canonical(item.get('mentionedPrograms'))
+    existing_programs = canonical(item.get('programs'))
+    existing_all = bool(item.get('allPrograms'))
+    existing_clusters = set(item.get('mentionedClusters') or [])
+
+    excluded = existing_excluded | canonical(flags['excludedPrograms'])
+    preferred = (existing_preferred | canonical(flags['preferredPrograms'])) - excluded
+    required = (
+        existing_required | canonical(flags['requiredPrograms'])
+    ) - excluded - preferred
+    # Legacy ``programs`` may contain mere mentions or composition text; keep
+    # them visible as mentions but never promote them to eligible programs.
+    mentioned = (
+        existing_mentioned
+        | canonical(flags['mentionedPrograms'])
+        | existing_programs
+    ) - excluded
+    programs = required | preferred
+    has_raw_evidence = bool(
+        item.get('body')
+        or item.get('text')
+        or item.get('guideFacts')
+        or item.get('posterFacts')
+    )
+    # Structured eligibility rules from raw sources are authoritative; legacy
+    # broad flags may have matched scoped phrases such as "Soshum — semua prodi".
+    all_programs = (
+        bool(flags['allPrograms'])
+        if has_raw_evidence
+        else existing_all or bool(flags['allPrograms'])
+    )
+
     item.update(flags)
     item['excludedPrograms'] = sorted(excluded)
+    item['preferredPrograms'] = sorted(preferred)
+    item['requiredPrograms'] = sorted(required)
+    item['mentionedPrograms'] = sorted(mentioned)
     item['programs'] = sorted(programs)
-    for key in ('preferredPrograms','requiredPrograms','mentionedPrograms'):
-        item[key] = sorted(canonical(item[key]) - excluded)
+    item['allPrograms'] = all_programs
+    item['mentionedClusters'] = sorted(
+        existing_clusters | set(flags.get('mentionedClusters') or [])
+    )
     item['hasPoster'] = bool(item.get('posterFacts'))
     terms = [item.get(k) or '' for k in ('title','location','province','theme','region')]
-    terms += item['roles'] + item['clusters'] + item['programs'] + item['topics']
+    terms += list(item.get('roles') or []) + list(item.get('clusters') or [])
+    terms += item['programs'] + list(item.get('topics') or [])
     terms.extend(a for x in CATALOG if x['name'] in programs for a in x['aliases'])
     item['search'] = ' '.join(dict.fromkeys(' '.join(terms).casefold().split()))

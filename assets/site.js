@@ -6,6 +6,7 @@ const view = document.body.dataset.view,
   saved = view === "saved";
 const key = "indeks-kkn-tersimpan",
   progress = "indeks-kkn-status",
+  scrollKey = "indeks-kkn-gulir",
   params = new URLSearchParams(location.search);
 const states = {
   open: "Dibuka",
@@ -27,15 +28,17 @@ const text = (s) =>
     .normalize("NFKC")
     .toLowerCase()
     .trim();
-const day = (s) =>
-  s
-    ? new Intl.DateTimeFormat("id-ID", {
-        day: "numeric",
-        month: "short",
-        timeZone: "Asia/Jakarta",
-      }).format(new Date(s))
-    : "Cek jadwal";
-const path = (i) => "/oprec/" + i.id + "/";
+const day = (s) => {
+  if (!s) return "Cek jadwal";
+  const d = new Date(s);
+  if (!Number.isFinite(d.valueOf())) return "Cek jadwal";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(d);
+};
+const path = (i) => "/oprec/" + encodeURIComponent(i.id) + "/";
 const node = (tag, cls = "", s) => {
   let a = document.createElement(tag);
   if (cls) a.className = cls;
@@ -49,6 +52,7 @@ const link = (s, url, cls) => {
 };
 const btn = (s, fn, cls) => {
   let b = node("button", cls, s);
+  b.type = "button";
   b.onclick = fn;
   return b;
 };
@@ -64,9 +68,11 @@ function read(k, f) {
 }
 let timer;
 function notice(s) {
-  $("#toast").textContent = s;
+  const t = $("#toast");
+  if (!t) return;
+  t.textContent = s;
   clearTimeout(timer);
-  timer = setTimeout(() => ($("#toast").textContent = ""), 2300);
+  timer = setTimeout(() => (t.textContent = ""), 2300);
 }
 function store(k, v) {
   try {
@@ -79,10 +85,14 @@ function store(k, v) {
 }
 let items = [],
   aliases = {},
-  selection = params.get("tim"),
   request = 0,
   limit = 25,
-  geometry = [];
+  geometry = [],
+  historyRows = [],
+  stageMap = {},
+  visibleSaved = [],
+  currentTarget = null,
+  scrollTarget = null;
 let tab = params.get("status") || (atlas || saved ? "all" : "open");
 if (!Object.hasOwn(states, tab)) tab = "all";
 const canonical = (x) => (Object.hasOwn(aliases, x) ? aliases[x] : x);
@@ -91,16 +101,29 @@ function paint() {
   const bag = ids();
   for (const b of all(".save")) {
     const on = bag.has(canonical(b.dataset.id));
-    b.setAttribute("aria-pressed", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
     b.title = on ? "Hapus dari tersimpan" : "Simpan tim";
+    b.classList.toggle("is-saved", on);
+    if (b.dataset.title)
+      b.setAttribute(
+        "aria-label",
+        (on ? "Hapus " : "Simpan ") +
+          b.dataset.title +
+          (on ? " dari tersimpan" : ""),
+      );
   }
 }
 const bookmark = document.querySelector("nav a:last-child svg");
 function saveButton(i) {
   const b = node("button", "save");
+  b.type = "button";
   b.dataset.id = i.id;
-  b.setAttribute("aria-label", "Simpan " + i.title);
-  b.append(bookmark.cloneNode(true));
+  b.dataset.title = i.title || "tim";
+  b.setAttribute("aria-label", "Simpan " + (i.title || "tim"));
+  b.setAttribute("aria-pressed", "false");
+  b.title = "Simpan tim";
+  if (bookmark) b.append(bookmark.cloneNode(true));
+  else b.append(node("span", "", "Simpan"));
   return b;
 }
 function update() {
@@ -108,7 +131,29 @@ function update() {
   paint();
 }
 window.addEventListener("storage", update);
-window.addEventListener("pageshow", update);
+window.addEventListener("pageshow", () => {
+  update();
+  loadScrollTarget();
+  applyScroll();
+});
+function loadScrollTarget() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(scrollKey) || "null");
+    if (
+      s &&
+      s.url === location.pathname + location.search &&
+      typeof s.y === "number"
+    )
+      scrollTarget = s.y;
+  } catch {}
+}
+function applyScroll() {
+  if (scrollTarget == null) return;
+  if ($("#statuses") && !items.length) return;
+  const y = scrollTarget;
+  scrollTarget = null;
+  requestAnimationFrame(() => window.scrollTo(0, y));
+}
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest(".save");
   if (b) {
@@ -122,26 +167,48 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   if (ev.target.closest(".share")) {
-    const href =
-      location.origin +
-      "/oprec/" +
-      ev.target.closest(".paper").dataset.team +
-      "/";
+    const paper = ev.target.closest(".paper");
+    if (!paper) return;
+    const href = location.origin + "/oprec/" + paper.dataset.team + "/";
     try {
       await navigator.clipboard.writeText(href);
       notice("Tautan disalin");
     } catch {
       prompt("Salin tautan", href);
     }
+    return;
   }
   const a = ev.target.closest(".switch a");
   if (a) {
     ev.preventDefault();
-    const target = a.closest(".paper").querySelector(a.hash);
+    const paper = a.closest(".paper");
+    if (!paper) return;
+    const target = paper.querySelector(a.hash);
     if (!target) return;
     if (target.tagName === "DETAILS") target.open = true;
     target.scrollIntoView({ block: "start" });
     if (view === "detail") history.replaceState(null, "", a.hash);
+    return;
+  }
+  const profile = ev.target.closest('a[href^="/oprec/"]');
+  if (
+    profile &&
+    !ev.defaultPrevented &&
+    !ev.metaKey &&
+    !ev.ctrlKey &&
+    !ev.shiftKey &&
+    !ev.altKey &&
+    ev.button === 0
+  ) {
+    try {
+      sessionStorage.setItem(
+        scrollKey,
+        JSON.stringify({
+          url: location.pathname + location.search,
+          y: window.scrollY,
+        }),
+      );
+    } catch {}
   }
 });
 paint();
@@ -188,7 +255,8 @@ function expiry() {
       i.status = i.deadline ? "open" : "unknown";
     if (
       i.status === "open" &&
-      (i.daysLeft < 0 || Date.parse(i.deadlineAt) <= Date.now())
+      (i.daysLeft < 0 ||
+        (i.deadlineAt && Date.parse(i.deadlineAt) <= Date.now()))
     )
       i.status = "closed";
     if (old !== i.status) dirty = true;
@@ -200,14 +268,19 @@ setInterval(() => {
   if (expiry() && $("#statuses")) render();
 }, 30000);
 if (view === "detail" && document.referrer) {
-  const ref = new URL(document.referrer);
-  if (
-    ref.origin === location.origin &&
-    ["/", "/tersimpan/", "/statistik/", "/tenggat/"].includes(ref.pathname)
-  ) {
-    $(".back").href = ref.href;
-    $(".back").textContent = "← Kembali";
-  }
+  try {
+    const ref = new URL(document.referrer);
+    if (
+      ref.origin === location.origin &&
+      ["/", "/tersimpan/", "/statistik/", "/tenggat/"].includes(ref.pathname)
+    ) {
+      const back = $(".back");
+      if (back) {
+        back.href = ref.href;
+        back.textContent = "← Kembali";
+      }
+    }
+  } catch {}
 }
 const names = atlas
   ? ["period", "province"]
@@ -221,6 +294,7 @@ const names = atlas
       "prodi",
       "faculty",
       "fit",
+      "eligibility",
       "exact",
       "cluster",
       "kind",
@@ -231,180 +305,577 @@ const names = atlas
       "apply",
       "ai",
       "topic",
+      "degree",
+      "schedule",
+      "cost",
       "sort",
       ...(saved ? ["stage"] : []),
     ];
 const field = (k) => document.getElementById(k);
+const programIndex = new Map(),
+  programAliases = new Map(),
+  programFacultyMap = new Map(),
+  programDegreeMap = new Map(),
+  eligCache = new Map(),
+  hayCache = new Map();
+function eligInputs() {
+  const list = [];
+  const box = field("eligibility");
+  if (box && (box.tagName === "SELECT" || box.tagName === "INPUT"))
+    list.push(box);
+  for (const el of all(
+    '#eligibility input[type="checkbox"], #eligibility input[type="radio"], input[name="eligibility"]',
+  ))
+    if (!list.includes(el)) list.push(el);
+  return list;
+}
+function eligValues() {
+  const out = [];
+  for (const el of eligInputs()) {
+    if (el.type === "checkbox" || el.type === "radio") {
+      if (el.checked && el.value) out.push(el.value);
+    } else if (el.value) out.push(el.value);
+  }
+  return [...new Set(out)];
+}
+function setEligValues(values) {
+  const wanted = new Set(values.map(String));
+  for (const el of eligInputs()) {
+    if (el.type === "checkbox" || el.type === "radio")
+      el.checked = wanted.has(el.value);
+    else if (el.tagName === "SELECT") el.value = values[0] || "";
+    else el.value = values.join(",");
+  }
+}
 const val = (k) => {
+  if (k === "eligibility") return eligValues().join(",");
   const f = field(k);
-  return f ? (f.type === "checkbox" ? f.checked : f.value) : "";
+  if (!f) return "";
+  if (f.type === "checkbox") return f.checked;
+  return f.value || "";
 };
 function set(k, v) {
+  if (k === "eligibility") {
+    setEligValues(
+      String(v || "")
+        .split(",")
+        .filter(Boolean),
+    );
+    return;
+  }
   const a = field(k);
   if (!a) return;
-  if (a.type === "checkbox") a.checked = !!v;
-  else a.value = v || "";
+  if (a.type === "checkbox")
+    a.checked = v === true || v === "1" || v === "true" || v === "on" || v === 1;
+  else a.value = v == null ? "" : String(v);
 }
-const options = new Map();
-for (const o of Array.from($("#programs")?.options || [])) {
-  for (const name of [o.value, ...(o.dataset.aliases || "").split("|")])
-    if (name) options.set(text(name), o);
+function arr(x) {
+  return Array.isArray(x)
+    ? x.filter((v) => v != null && String(v).trim()).map(String)
+    : [];
 }
-const programOption = (q) => options.get(text(q));
-const programFaculty = (p) => programOption(p)?.dataset.faculty || "";
+function uniq(list) {
+  return [...new Set(list)];
+}
+function eligInfo(i) {
+  const cacheKey = i.id || i;
+  if (eligCache.has(cacheKey)) return eligCache.get(cacheKey);
+  const rules = Array.isArray(i.eligibilityRules) ? i.eligibilityRules : [];
+  const ruleTargets = (rule) =>
+    rules
+      .filter((r) => r && r.scope === "program" && r.rule === rule && r.target)
+      .map((r) => String(r.target));
+  const req = uniq([...arr(i.requiredPrograms), ...ruleTargets("required")]);
+  const pref = uniq([...arr(i.preferredPrograms), ...ruleTargets("preferred")]);
+  const exc = uniq([...arr(i.excludedPrograms), ...ruleTargets("excluded")]);
+  const mentioned = uniq([
+    ...arr(i.mentionedPrograms),
+    ...arr(i.programs),
+    ...ruleTargets("mentioned"),
+  ]);
+  const all =
+    !!i.allPrograms ||
+    rules.some(
+      (r) => r && r.scope === "program" && !r.target && r.rule === "all",
+    );
+  const unknown = rules.some(
+    (r) =>
+      r &&
+      r.rule === "unknown" &&
+      (r.scope === "program" || !r.scope),
+  );
+  const unspecified = rules.some(
+    (r) =>
+      r &&
+      r.rule === "unspecified" &&
+      (r.scope === "program" || !r.scope),
+  );
+  const info = {
+    req,
+    pref,
+    exc,
+    mentioned,
+    all,
+    unknown,
+    unspecified,
+    scoped: rules.filter(r => r && r.scope !== "program" && r.target && ["required","preferred","excluded"].includes(r.rule)),
+    hasAny: !!(
+      req.length ||
+      pref.length ||
+      exc.length ||
+      mentioned.length ||
+      all ||
+      unknown ||
+      unspecified
+    ),
+  };
+  eligCache.set(cacheKey, info);
+  return info;
+}
+function buildProgramIndex() {
+  programIndex.clear();
+  programAliases.clear();
+  programFacultyMap.clear();
+  programDegreeMap.clear();
+  hayCache.clear();
+  const datalist = $("#programs");
+  const opts = datalist ? Array.from(datalist.options || []) : [];
+  for (const o of opts) {
+    const name = o.value;
+    if (!name) continue;
+    const aliasesList = (o.dataset.aliases || "").split("|").filter(Boolean);
+    programIndex.set(text(name), name);
+    programAliases.set(text(name), aliasesList);
+    for (const a of aliasesList) { const k = text(a); if (!programIndex.has(k)) programIndex.set(k, name); else if (programIndex.get(k) !== name) programIndex.set(k, null); }
+    if (o.dataset.faculty)
+      programFacultyMap.set(text(name), o.dataset.faculty);
+    if (o.dataset.degree) programDegreeMap.set(text(name), o.dataset.degree);
+  }
+  for (const i of items) {
+    const e = eligInfo(i);
+    for (const p of [...e.req, ...e.pref, ...e.exc, ...e.mentioned]) {
+      const k = text(p);
+      if (!k) continue;
+      if (!programIndex.has(k)) programIndex.set(k, p);
+      const canon = programIndex.get(k);
+      if (!programAliases.has(text(canon)))
+        programAliases.set(text(canon), []);
+    }
+  }
+}
+function canonProgram(p) {
+  const k = text(p);
+  return programIndex.get(k) || String(p || "").trim();
+}
+function resolveProgram(q) {
+  const raw = String(q || "").trim();
+  if (!raw) return null;
+  const k = text(raw);
+  if (programIndex.get(k))
+    return { raw, name: programIndex.get(k), known: true };
+  if (k === "elins")
+    return { raw, name: "Elektronika dan Instrumentasi", known: true };
+  return { raw, name: raw, known: false };
+}
+function progMatch(p, target) {
+  if (!target) return false;
+  const cp = canonProgram(p),
+    ct = text(cp),
+    tt = text(target.name);
+  if (!ct || !tt) return false;
+  if (target.known) return ct === tt;
+  if (tt.length < 3) return ct === tt;
+  if (ct.includes(tt)) return true;
+  const aliasesList = programAliases.get(text(cp)) || [];
+  return aliasesList.some((a) => text(a).includes(tt));
+}
+function programFaculty(p) {
+  const canon = canonProgram(p);
+  return (
+    programFacultyMap.get(text(canon)) ||
+    programFacultyMap.get(text(p)) ||
+    ""
+  );
+}
+function programDegree(p) {
+  const canon = canonProgram(p);
+  return (
+    programDegreeMap.get(text(canon)) || programDegreeMap.get(text(p)) || ""
+  );
+}
+function relation(i, target) {
+  if (!target) return null;
+  const e = eligInfo(i);
+  const hit = (list) => list.some((p) => progMatch(p, target));
+  const faculty = programFaculty(target.name);
+  const scopeHit = rule => e.scoped.some(r => r.rule === rule && r.scope === "faculty" && faculty && text(r.target).replace(/^fakultas /,"") === text(faculty).replace(/^fakultas /,""));
+  if (hit(e.exc) || scopeHit("excluded")) return "excluded";
+  if (hit(e.req) || scopeHit("required")) return "required";
+  if (hit(e.pref) || scopeHit("preferred")) return "preferred";
+  if (e.all) return "all";
+  if (hit(e.mentioned)) return "mentioned";
+  if (e.unknown) return "unknown";
+  if (e.unspecified || !e.hasAny) return "unspecified";
+  return "other";
+}
+function normalizeFit(x) {
+  const k = text(x);
+  const map = {
+    required: "required",
+    wajib: "required",
+    preferred: "preferred",
+    diutamakan: "preferred",
+    all: "all",
+    semua: "all",
+    terbuka: "all",
+    unspecified: "unspecified",
+    belum: "unspecified",
+    "belum disebut": "unspecified",
+    unknown: "unknown",
+    "tidak diketahui": "unknown",
+    excluded: "excluded",
+    dikecualikan: "excluded",
+    explicit: "explicit",
+    mentioned: "mentioned",
+    "prodi disebut": "explicit",
+  };
+  return map[k] || k;
+}
+function matchFit(i, f, target) {
+  const e = eligInfo(i);
+  if (target) {
+    const rel = relation(i, target);
+    if (f === "required") return rel === "required";
+    if (f === "preferred") return rel === "preferred";
+    if (f === "all") return rel === "all";
+    if (f === "excluded") return rel === "excluded";
+    if (f === "unspecified") return rel === "unspecified";
+    if (f === "unknown") return rel === "unknown";
+    if (f === "explicit" || f === "mentioned")
+      return rel === "required" || rel === "preferred" || rel === "mentioned";
+    return false;
+  }
+  if (f === "required") return e.req.length > 0 || e.scoped.some(r => r.rule === f);
+  if (f === "preferred") return e.pref.length > 0 || e.scoped.some(r => r.rule === f);
+  if (f === "all") return e.all;
+  if (f === "excluded") return e.exc.length > 0 || e.scoped.some(r => r.rule === f);
+  if (f === "unspecified") return e.unspecified || !e.hasAny;
+  if (f === "unknown") return e.unknown;
+  if (f === "explicit" || f === "mentioned")
+    return !!(e.req.length || e.pref.length || e.mentioned.length);
+  return false;
+}
+function haystack(i) {
+  const cacheKey = i.id || i;
+  if (hayCache.has(cacheKey)) return hayCache.get(cacheKey);
+  const e = eligInfo(i);
+  const parts = [
+    i.title,
+    i.location,
+    i.province,
+    i.theme,
+    i.kindLabel,
+    i.search,
+    ...(i.roles || []),
+    ...(i.clusters || []),
+    ...(i.topics || []),
+  ];
+  for (const p of [...e.req, ...e.pref, ...e.exc, ...e.mentioned]) {
+    parts.push(p);
+    const canon = canonProgram(p);
+    parts.push(canon);
+    for (const a of programAliases.get(text(canon)) || []) parts.push(a);
+  }
+  const out = text(parts.filter(Boolean).join(" "));
+  hayCache.set(cacheKey, out);
+  return out;
+}
 function matches(i, v) {
-  if (v.period && String(i.period) !== v.period) return false;
+  if (v.period && String(i.period) !== String(v.period)) return false;
   if (v.province && (i.province || "Belum terpetakan") !== v.province)
     return false;
   if (atlas) return true;
-  if (
-    v.q &&
-    !text(v.q)
+  if (v.q) {
+    const tokens = text(v.q)
       .split(/\s+/)
-      .every(
-        (w) =>
-          i.search.includes(w) ||
-          (w === "elins" && i.search.includes("elektronika dan instrumentasi")),
+      .filter(Boolean);
+    if (tokens.length) {
+      const hay = haystack(i);
+      if (!tokens.every((w) => hay.includes(w))) return false;
+    }
+  }
+  const target = resolveProgram(v.prodi);
+  const fits = [];
+  if (v.fit) fits.push(normalizeFit(v.fit));
+  if (v.eligibility)
+    for (const x of String(v.eligibility).split(","))
+      if (x) fits.push(normalizeFit(x));
+  if (fits.length) {
+    if (!fits.some((f) => matchFit(i, f, target))) return false;
+  }
+  if (v.exact) {
+    if (target) {
+      const rel = relation(i, target);
+      if (!["required", "preferred", "mentioned", "excluded"].includes(rel))
+        return false;
+    } else {
+      const e = eligInfo(i);
+      if (
+        !(
+          e.req.length ||
+          e.pref.length ||
+          e.mentioned.length ||
+          e.exc.length
+        )
       )
-  )
-    return false;
-  const programs = i.programs || [],
-    preferred = i.preferredPrograms || [],
-    excluded = i.excludedPrograms || [],
-    allPrograms = !!i.allPrograms;
-  let hit = null;
-  if ((v.prodi || "").trim()) {
-    const opt = programOption(v.prodi);
-    const t = opt
-      ? text(opt.value)
-      : text(v.prodi) === "elins"
-        ? "elektronika dan instrumentasi"
-        : text(v.prodi);
-    const known = !!opt;
-    hit = (p) => (known ? text(p) === t : text(p).includes(t));
-    if (
-      !v.fit &&
-      (excluded.some(hit) || !(programs.some(hit) || (!v.exact && allPrograms)))
+        return false;
+    }
+  }
+  if (target && !fits.length) {
+    const rel = relation(i, target);
+    if (v.exact) {
+      if (!["required", "preferred", "mentioned"].includes(rel)) return false;
+    } else if (
+      !["required", "preferred", "all", "mentioned", "unspecified", "unknown", "other"].includes(rel)
     )
       return false;
   }
   if (v.faculty) {
     const fac = text(v.faculty);
-    const inFac = (p) => text(programFaculty(p)) === fac;
-    if (!allPrograms && !programs.some(inFac) && !preferred.some(inFac))
-      return false;
-  }
-  if (v.fit) {
-    const hasProdi = !!hit;
-    const inList = (list) => (hasProdi ? list.some(hit) : list.length > 0);
-    if (v.fit === "explicit") {
-      if (!inList(programs)) return false;
-    } else if (v.fit === "preferred") {
-      if (!inList(preferred)) return false;
-    } else if (v.fit === "all") {
-      if (!allPrograms || (hasProdi && excluded.some(hit))) return false;
-    } else if (v.fit === "unknown") {
-      if (
-        hasProdi
-          ? programs.some(hit) ||
-            preferred.some(hit) ||
-            excluded.some(hit) ||
-            allPrograms
-          : programs.length ||
-            preferred.length ||
-            excluded.length ||
-            allPrograms
-      )
-        return false;
-    } else if (v.fit === "excluded") {
-      if (!inList(excluded)) return false;
+    const e = eligInfo(i);
+    if (!e.all) {
+      const names = [...e.req, ...e.pref, ...e.mentioned];
+      if (!names.some((p) => text(programFaculty(p)) === fac)) return false;
     }
   }
-  return (
-    (!v.exact || (hit ? programs.some(hit) : programs.length > 0)) &&
-    (!v.area ||
-      text([i.location, i.province].join(" ")).includes(text(v.area))) &&
-    (!v.region || v.region === i.region) &&
-    (!v.role || i.roles.includes(v.role)) &&
-    (!v.cluster || i.clusters.includes(v.cluster)) &&
-    (!v.kind || i.kindLabel === v.kind) &&
-    (!v.topic || i.topics.includes(v.topic)) &&
-    (!v.range ||
-      (i.status === "open" && i.daysLeft <= (parseInt(v.range) || 0))) &&
-    (!v.poster || i.hasPoster) &&
-    (!v.guide || i.guideUrl) &&
-    (!v.read || i.guideAnalyzed) &&
-    (!v.ai || i.hermes) &&
-    (!v.apply || i.applyUrl)
-  );
+  if (v.degree) {
+    const deg = text(v.degree);
+    const e = eligInfo(i);
+    if (!e.all) {
+      const names = [...e.req, ...e.pref, ...e.mentioned];
+      if (!names.some((p) => text(programDegree(p)) === deg)) return false;
+    }
+  }
+  if (
+    v.area &&
+    !text([i.location, i.province].join(" ")).includes(text(v.area))
+  )
+    return false;
+  if (v.region && v.region !== i.region) return false;
+  if (v.role && !(i.roles || []).includes(v.role)) return false;
+  if (v.cluster && !(i.clusters || []).includes(v.cluster)) return false;
+  if (v.kind && i.kindLabel !== v.kind) return false;
+  if (v.topic && i.theme !== v.topic && !(i.topics || []).includes(v.topic)) return false;
+  if (v.range) {
+    const n = parseInt(v.range, 10) || 0;
+    if (
+      !(
+        i.status === "open" &&
+        typeof i.daysLeft === "number" &&
+        i.daysLeft >= 0 &&
+        i.daysLeft <= n
+      )
+    )
+      return false;
+  }
+  if (v.poster && !i.hasPoster) return false;
+  if (v.guide && !i.guideUrl) return false;
+  if (v.read && !i.guideAnalyzed) return false;
+  if (v.ai && !i.hermes) return false;
+  if (v.apply && !i.applyUrl) return false;
+  if (v.schedule && !(i.deadline || i.starts || (i.events || []).length))
+    return false;
+  if (v.cost && !i.cost) return false;
+  return true;
 }
 function sync() {
   const query = new URLSearchParams();
-  for (const k of names)
-    if (!["q","area","stage","find"].includes(k) && val(k)) query.set(k, val(k) === true ? "1" : val(k));
+  for (const k of names) {
+    if (["stage", "find"].includes(k)) continue;
+    const x = val(k);
+    if (x === true) query.set(k, "1");
+    else if (x) query.set(k, x);
+  }
   query.set("status", tab);
-  if (selection && !atlas && !matchMedia("(max-width:820px)").matches)
-    query.set("tim", selection);
   if (location.search !== "?" + query)
     history.replaceState(null, "", "?" + query);
 }
 function change() {
-  selection = null;
   limit = 25;
   render();
 }
 function reset() {
   for (const k of names) set(k, "");
+  set("eligibility", "");
   change();
 }
+function captureFields() {
+  const o = {};
+  for (const k of names) o[k] = val(k);
+  return o;
+}
+function restoreFields(o) {
+  if (!o) return;
+  for (const k of names) if (Object.hasOwn(o, k)) set(k, o[k]);
+}
+const filterNames = {
+  q: "Cari",
+  province: "Provinsi",
+  prodi: "Prodi",
+  period: "Periode",
+  faculty: "Fakultas",
+  fit: "Kelayakan",
+  eligibility: "Kelayakan",
+  exact: "Hanya menyebut prodi",
+  cluster: "Klaster",
+  role: "Divisi",
+  area: "Wilayah",
+  region: "Pulau",
+  kind: "Jenis",
+  range: "Tenggat",
+  topic: "Tema",
+  apply: "Ada formulir",
+  poster: "Ada kutipan poster",
+  guide: "Ada panduan",
+  read: "Ada kutipan panduan",
+  ai: "Ada kutipan",
+  schedule: "Ada jadwal",
+  degree: "Jenjang",
+  cost: "Biaya",
+  stage: "Status saya",
+};
+const fitLabels = {
+  required: "Wajib",
+  preferred: "Diutamakan",
+  all: "Terbuka untuk semua",
+  unspecified: "Belum disebut",
+  unknown: "Tidak diketahui",
+  excluded: "Dikecualikan",
+  explicit: "Prodi disebut",
+  mentioned: "Prodi disebut",
+  wajib: "Wajib",
+  diutamakan: "Diutamakan",
+  terbuka: "Terbuka untuk semua",
+  belum: "Belum disebut",
+  dikecualikan: "Dikecualikan",
+};
+function filterLabel(k, x) {
+  const name = filterNames[k] || k;
+  if (k === "q") return "Cari: " + x;
+  if (x === true) return name;
+  if (k === "fit" || k === "eligibility")
+    return name + ": " + (fitLabels[text(x)] || x);
+  return name + ": " + x;
+}
+function activeFilters(v) {
+  const out = [];
+  for (const k of names) {
+    if (k === "sort") continue;
+    if (k === "eligibility") {
+      for (const x of String(v.eligibility || "")
+        .split(",")
+        .filter(Boolean))
+        out.push({ key: k, value: x, label: filterLabel(k, x) });
+      continue;
+    }
+    const x = v[k];
+    if (x === true) out.push({ key: k, value: true, label: filterLabel(k, true) });
+    else if (typeof x === "string" && x.trim())
+      out.push({ key: k, value: x, label: filterLabel(k, x) });
+  }
+  return out;
+}
+function clearFilter(k, value) {
+  if (k === "eligibility") {
+    const vals = String(val("eligibility") || "")
+      .split(",")
+      .filter(Boolean)
+      .filter((x) => x !== value);
+    set("eligibility", vals.join(","));
+  } else set(k, "");
+  change();
+}
+function shortList(list) {
+  const shown = list.slice(0, 2).join(", ");
+  return list.length > 2 ? shown + " +" + (list.length - 2) : shown;
+}
+function eligibilitySummary(i, target) {
+  const e = eligInfo(i);
+  if (target) {
+    const label = target.raw || target.name;
+    const rel = relation(i, target);
+    if (rel === "required") return label + " wajib";
+    if (rel === "preferred") return label + " diutamakan";
+    if (rel === "all") return "Terbuka untuk semua";
+    if (rel === "unspecified") return label + " belum disebut";
+    if (rel === "unknown") return label + " tidak diketahui";
+    if (rel === "excluded") return label + " dikecualikan";
+    if (rel === "mentioned") return "Prodi tertentu: " + label;
+    return label + " belum terkonfirmasi";
+  }
+  const parts = [];
+  if (e.req.length) parts.push("Wajib: " + shortList(e.req));
+  if (e.pref.length) parts.push("Diutamakan: " + shortList(e.pref));
+  for (const r of e.scoped) {
+    const label = r.scope === "faculty" ? "Fakultas" : r.scope === "cluster" ? "Klaster" : "";
+    if (label) parts.push(({required:"Wajib",preferred:"Diutamakan",excluded:"Dikecualikan"})[r.rule] + ": " + label + " " + r.target.replace(/^(fakultas|klaster) /i,""));
+  }
+  if (e.all) parts.push("Terbuka untuk semua");
+  if (e.exc.length) parts.push("Dikecualikan: " + shortList(e.exc));
+  if (e.unknown) parts.push("Tidak diketahui");
+  if (e.unspecified && !parts.length) parts.push("Belum disebut");
+  if (!parts.length && e.mentioned.length)
+    parts.push("Prodi tertentu: " + shortList(e.mentioned));
+  if (!parts.length) parts.push("Belum disebut");
+  return parts.join(" · ");
+}
+function deadlineText(i) {
+  if (i.status === "open") {
+    if (i.daysLeft === 0) return "Hari ini";
+    if (i.daysLeft === 1) return "Besok";
+    return i.deadline ? day(i.deadline) : "Cek jadwal";
+  }
+  if (i.status === "future")
+    return i.starts ? "Mulai " + day(i.starts) : "Segera buka";
+  if (i.status === "closed")
+    return i.deadline ? "Tutup " + day(i.deadline) : "Ditutup";
+  return states[i.status] || "Cek jadwal";
+}
 function entry(i) {
-  const r = node("article", "entry"),
-    a = link(i.title, path(i), "team");
-  const loc = [
-    i.location,
-    i.province && !text(i.location).includes(text(i.province))
-      ? i.province
-      : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const r = node("article", "entry team-card");
+  r.dataset.row = i.id;
+  const head = node("div", "card-head");
+  const a = link(i.title || "Nama tim belum tersedia", path(i), "team");
+  head.append(a, saveButton(i));
+  const loc =
+    [
+      i.location,
+      i.province && !text(i.location).includes(text(i.province))
+        ? i.province
+        : "",
+    ]
+      .filter(Boolean)
+      .join(", ") || "Lokasi belum tertera";
+  const place = node("small", "place", loc);
   const meta = node("div", "rowmeta");
   const time = node(
     "span",
-    i.status === "open" && i.daysLeft < 2 ? "urgent" : "",
-    i.status === "open"
-      ? i.daysLeft === 0
-        ? "Hari ini"
-        : i.daysLeft === 1
-          ? "Besok"
-          : day(i.deadline)
-      : i.status === "future"
-        ? "Mulai " + day(i.starts)
-        : i.status === "closed" && i.deadline
-          ? "Tutup " + day(i.deadline)
-          : states[i.status],
+    i.status === "open" && typeof i.daysLeft === "number" && i.daysLeft < 2
+      ? "urgent"
+      : "",
+    deadlineText(i),
   );
-  meta.append(time);
-  if (i.allPrograms) meta.append(node("span", "", "Semua prodi"));
-  else if (i.clusters.length)
-    meta.append(
-      node(
-        "span",
-        "",
-        i.clusters.length === 4 ? "Semua klaster" : i.clusters.join(" · "),
-      ),
-    );
+  const statusLabel = states[i.status] || "Cek jadwal";
+  meta.append(node("span", "status status-" + i.status, statusLabel));
+  if (time.textContent !== statusLabel) meta.append(time);
+  if (i.period) meta.append(node("span", "", "Periode " + i.period));
   if (i.guideUrl) meta.append(node("span", "", "Panduan"));
-  r.append(
-    a,
-    saveButton(i),
-    node("small", "", loc || "Lokasi belum tertera"),
-    meta,
-  );
+  const elig = node("p", "elig", eligibilitySummary(i, currentTarget));
+  r.append(head, place, meta, elig);
   if (saved) {
     const stage = node("select", "stage");
     for (const t of stages) stage.add(new Option(t, t));
-    stage.setAttribute("aria-label", "Status " + i.title);
+    stage.setAttribute("aria-label", "Status " + (i.title || "tim"));
     const local = stageMap;
     stage.value = local[i.id] || stages[0];
     stage.onchange = () => {
@@ -421,69 +892,12 @@ function entry(i) {
     };
     r.append(stage);
   }
-  a.onclick = (ev) => {
-    if (ev.detail === 0 || ev.altKey) return;
-    if (
-      matchMedia("(max-width: 820px)").matches ||
-      ev.ctrlKey ||
-      ev.metaKey ||
-      ev.shiftKey
-    )
-      return;
-    ev.preventDefault();
-    selection = i.id;
-    sync();
-    preview(i);
-    highlight();
-  };
-  r.dataset.row = i.id;
   return r;
-}
-function highlight() {
-  for (const r of all("[data-row]"))
-    r.classList.toggle("selected", r.dataset.row === selection);
-}
-const cache = new Map();
-async function preview(i) {
-  const box = $("#preview"),
-    token = ++request;
-  if (!i || matchMedia("(max-width:820px)").matches) {
-    box.replaceChildren();
-    delete box.dataset.id;
-    return;
-  }
-  if (box.dataset.id === i.id && box.querySelector(".paper")) return;
-  box.dataset.id = i.id;
-  box.replaceChildren(node("p", "loading", "Memuat profil…"));
-  try {
-    if (!cache.has(i.id)) {
-      const response = await fetch(path(i));
-      if (!response.ok) throw Error();
-      const doc = new DOMParser().parseFromString(
-        await response.text(),
-        "text/html",
-      );
-      const paper = doc.querySelector(".paper");
-      if (!paper || paper.dataset.team !== i.id) throw Error();
-      const title = paper.querySelector("h1");
-      title.replaceWith(node("h2", "name", title.textContent));
-      cache.set(i.id, paper);
-    }
-    if (token !== request) return;
-    box.replaceChildren(cache.get(i.id).cloneNode(true));
-    box.scrollTop = 0;
-    paint();
-    expiry();
-  } catch {
-    if (token === request) {
-      delete box.dataset.id;
-      box.replaceChildren(link("Buka halaman tim →", path(i)));
-    }
-  }
 }
 const comparing = new Set();
 function compare(rows) {
   const wrap = $("#compare");
+  if (!wrap) return;
   wrap.replaceChildren();
   if (rows.length < 2) return;
   const d = node("details"),
@@ -522,7 +936,7 @@ function compare(rows) {
         [rows.indexOf(item)].focus({ preventScroll: true });
       wrap.querySelector("fieldset").scrollTop = pos;
     };
-    label.append(check, item.title);
+    label.append(check, item.title || "Nama tim belum tersedia");
     choices.append(label);
   }
   summary.textContent = "Bandingkan tim (" + selected.length + "/4)";
@@ -541,10 +955,14 @@ function compare(rows) {
     Tenggat: (i) =>
       day(i.deadline) +
       (i.deadlineAt ? " · " + i.deadlineAt.slice(11, 16) + " WIB" : ""),
-    Divisi: (i) => i.roles.join(", "),
-    Prodi: (i) => (i.allPrograms ? "Semua prodi" : i.programs.join(", ")),
-    Kecuali: (i) => i.excludedPrograms.join(", "),
-    Panduan: (i) => i.topics.join(", "),
+    Divisi: (i) => (i.roles || []).join(", "),
+    Prodi: (i) =>
+      i.allPrograms
+        ? "Semua prodi"
+        : (i.programs || []).join(", ") ||
+          (i.requiredPrograms || []).join(", "),
+    Kecuali: (i) => (i.excludedPrograms || []).join(", "),
+    Panduan: (i) => (i.topics || []).join(", "),
   })) {
     const tr = node("tr");
     tr.append(node("th", "", k));
@@ -556,8 +974,18 @@ function compare(rows) {
   d.append(sc);
   wrap.append(d);
 }
-let stageMap = {},
-  visibleSaved = [];
+function defaultCompare(a, b) {
+  const order = { open: 0, future: 1, unknown: 2, closed: 3 };
+  const keyOf = (i) =>
+    i.status === "future"
+      ? i.starts || "9999"
+      : i.deadlineAt || (i.deadline || "9999") + "T23:59:59";
+  return (
+    (order[a.status] ?? 4) - (order[b.status] ?? 4) ||
+    (a.status === "closed" ? -1 : 1) *
+      String(keyOf(a)).localeCompare(String(keyOf(b)))
+  );
+}
 function render() {
   if (saved) {
     const local = read(progress, {});
@@ -570,8 +998,8 @@ function render() {
         ]),
     );
   }
-  const v = Object.fromEntries(names.map((k) => [k, val(k)])),
-    bag = ids();
+  const v = Object.fromEntries(names.map((k) => [k, val(k)]));
+  const bag = ids();
   const base = items.filter(
     (i) =>
       (!saved ||
@@ -581,15 +1009,10 @@ function render() {
   );
   for (const b of all("[data-status]")) {
     const k = b.dataset.status;
-    b.setAttribute("aria-pressed", tab === k);
-    b.replaceChildren(
-      states[k],
-      node(
-        "span",
-        "",
-        k === "all" ? base.length : base.filter((i) => i.status === k).length,
-      ),
-    );
+    const n =
+      k === "all" ? base.length : base.filter((i) => i.status === k).length;
+    b.setAttribute("aria-pressed", tab === k ? "true" : "false");
+    b.replaceChildren(states[k] || k, node("span", "", String(n)));
   }
   let rows = base.filter((i) => tab === "all" || i.status === tab);
   if (atlas) {
@@ -598,101 +1021,135 @@ function render() {
     return;
   }
   if (v.sort === "name")
-    rows.sort((a, b) => a.title.localeCompare(b.title, "id"));
+    rows.sort((a, b) =>
+      String(a.title || "").localeCompare(String(b.title || ""), "id"),
+    );
   else if (v.sort === "new")
     rows.sort((a, b) =>
-      String(b.publishedAt).localeCompare(String(a.publishedAt)),
+      String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")),
     );
-  else
-    rows.sort((a, b) => {
-      const key = (i) =>
-        i.status === "future"
-          ? i.starts
-          : i.deadlineAt || (i.deadline || "9999") + "T23:59:59";
-      const order = { open: 0, future: 1, unknown: 2, closed: 3 };
-      return (
-        order[a.status] - order[b.status] ||
-        (a.status === "closed" ? -1 : 1) * key(a).localeCompare(key(b))
-      );
-    });
+  else if (v.sort === "relevance" && v.prodi) {
+    const target = resolveProgram(v.prodi);
+    const rank = {
+      required: 0,
+      preferred: 1,
+      all: 2,
+      mentioned: 3,
+      unspecified: 4,
+      unknown: 5,
+      excluded: 6,
+      other: 7,
+    };
+    rows.sort(
+      (a, b) =>
+        (rank[relation(a, target)] ?? 9) - (rank[relation(b, target)] ?? 9) ||
+        defaultCompare(a, b),
+    );
+  } else rows.sort(defaultCompare);
+  const active = activeFilters(v);
   const chips = $("#chips");
-  chips.replaceChildren();
-  for (const [k, x] of Object.entries(v))
-    if (x && !["q", "sort"].includes(k)) {
-      const t =
-        x === true
-          ? field(k).parentNode.textContent.trim()
-          : k === "period"
-            ? "Periode " + x
-            : x;
-      chips.append(
-        btn(t + " ×", () => {
-          set(k, "");
-          change();
-        }),
-      );
+  if (chips) {
+    chips.replaceChildren();
+    for (const f of active) {
+      const b = btn(f.label + " ×", () => clearFilter(f.key, f.value), "chip");
+      b.setAttribute("aria-label", "Hapus filter " + f.label);
+      chips.append(b);
     }
-  if (chips.childElementCount) chips.append(btn("Reset", reset, "reset"));
-  $("#count").textContent = rows.length + " hasil";
-  $("#done").textContent = "Tampilkan " + rows.length + " hasil";
-  $("#more").hidden = limit >= rows.length;
+    if (active.length) chips.append(btn("Hapus semua", reset, "reset"));
+  }
+  const count = $("#count");
+  if (count) count.textContent = rows.length + " hasil";
+  const done = $("#done");
+  if (done) done.textContent = "Tampilkan hasil";
+  const more = $("#more");
+  if (more) {
+    more.hidden = limit >= rows.length;
+    more.textContent = "Tampilkan lagi";
+  }
   if (saved) {
     visibleSaved = rows;
     compare(rows);
     document.body.classList.toggle("no-saved", !bag.size);
   }
-  const picked = rows.find((i) => i.id === canonical(selection));
-  if (picked) limit = Math.max(limit, rows.indexOf(picked) + 1);
-  selection = picked?.id;
+  currentTarget = resolveProgram(v.prodi);
   const list = $("#list");
-  list.replaceChildren(...rows.slice(0, limit).map(entry));
-  if (!rows.length) {
-    list.append(
-      node(
-        "h3",
-        "",
-        saved && !bag.size ? "Belum ada tim tersimpan" : "Tidak ada hasil",
-      ),
-    );
-    list.append(
-      saved && !bag.size
-        ? link("Cari tim →", "/")
-        : btn("Lihat semua", () => {
+  if (list) {
+    list.classList.add("results-grid");
+    list.replaceChildren(...rows.slice(0, limit).map(entry));
+    if (!rows.length) {
+      if (saved && !bag.size) {
+        list.append(
+          node("h3", "", "Belum ada tim tersimpan"),
+          link("Cari tim →", "/"),
+        );
+      } else {
+        const box = node("div", "empty");
+        box.append(
+          node(
+            "h3",
+            "",
+            saved
+              ? "Tidak ada tim tersimpan yang cocok"
+              : "Tidak ada tim yang cocok",
+          ),
+        );
+        if (active.length) {
+          box.append(node("p", "", "Coba hapus salah satu filter:"));
+          const ul = node("ul", "loosen");
+          const countWithout = (key, value) => {
+            const v2 = { ...v };
+            if (key === "eligibility") {
+              v2.eligibility = String(v.eligibility || "")
+                .split(",")
+                .filter(Boolean)
+                .filter((x) => x !== value)
+                .join(",");
+            } else v2[key] = "";
+            return items.filter(
+              (i) =>
+                (!saved ||
+                  (bag.has(i.id) &&
+                    (!v2.stage ||
+                      v2.stage === (stageMap[i.id] || stages[0])))) &&
+                matches(i, v2) &&
+                (tab === "all" || i.status === tab),
+            ).length;
+          };
+          for (const f of active.slice(0, 6)) {
+            const n = countWithout(f.key, f.value);
+            const li = node("li");
+            li.append(
+              btn(
+                "Hapus " + f.label + " (" + n + " hasil)",
+                () => clearFilter(f.key, f.value),
+                "loosen-btn",
+              ),
+            );
+            ul.append(li);
+          }
+          box.append(ul);
+        } else {
+          box.append(
+            node(
+              "p",
+              "",
+              saved
+                ? "Belum ada tim tersimpan."
+                : "Belum ada tim pada status ini.",
+            ),
+          );
+        }
+        box.append(
+          btn("Lihat semua", () => {
             tab = "all";
             reset();
           }),
-    );
+        );
+        list.append(box);
+      }
+    }
   }
   sync();
-  highlight();
-  preview(picked);
-  if (
-    !picked &&
-    !saved &&
-    rows.length &&
-    matchMedia("(min-width:821px)").matches
-  ) {
-    const pane = node("aside", "explore");
-    pane.append(node("h2", "", "Jelajahi wilayah"));
-    for (const [name, count] of [...counts(rows, (i) => i.province)]
-      .filter(([name]) => name)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)) {
-      const a = link(
-        name,
-        "/?status=" + tab + "&province=" + encodeURIComponent(name),
-      );
-      a.onclick = (event) => {
-        event.preventDefault();
-        set("province", name);
-        change();
-      };
-      a.append(node("span", "", count + " →"));
-      pane.append(a);
-    }
-    pane.append(link("Buka Atlas 2027 ↗", "/statistik/"));
-    $("#preview").replaceChildren(pane);
-  }
   paint();
 }
 function counts(rows, fn) {
@@ -716,17 +1173,19 @@ function draw(rows, v) {
     regions = counts(scope, (i) => i.province || missing),
     totals = new Map(regions);
   const metrics = $("#metrics");
-  metrics.replaceChildren();
-  for (const [s, n] of [
-    ["Kelompok tim", rows.length],
-    ["Pengumuman", rows.reduce((n, i) => n + i.repeatCount, 0)],
-    ["Provinsi", counts(rows, (i) => i.province).length],
-    ["Tim dengan panduan", rows.filter((i) => i.guideUrl).length],
-    ["Tim dengan kutipan", rows.filter((i) => i.guideAnalyzed).length],
-  ]) {
-    const el = node("div");
-    el.append(node("strong", "", n), node("small", "", s));
-    metrics.append(el);
+  if (metrics) {
+    metrics.replaceChildren();
+    for (const [s, n] of [
+      ["Kelompok tim", rows.length],
+      ["Pengumuman", rows.reduce((n, i) => n + (i.repeatCount || 0), 0)],
+      ["Provinsi", counts(rows, (i) => i.province).length],
+      ["Tim dengan panduan", rows.filter((i) => i.guideUrl).length],
+      ["Tim dengan kutipan", rows.filter((i) => i.guideAnalyzed).length],
+    ]) {
+      const el = node("div");
+      el.append(node("strong", "", n), node("small", "", s));
+      metrics.append(el);
+    }
   }
   function select(name) {
     set("province", v.province === name ? "" : name);
@@ -739,84 +1198,110 @@ function draw(rows, v) {
       " tanpa provinsi";
   const label = (n) => n + " · " + (totals.get(n) || 0) + " kelompok";
   const restore = () =>
-    (legend.textContent = v.province ? label(v.province) : caption);
+    legend && (legend.textContent = v.province ? label(v.province) : caption);
   restore();
-  $("#clearMap").onclick = () => select("");
+  const clearMap = $("#clearMap");
+  if (clearMap) clearMap.onclick = () => select("");
+  const shapes = Array.isArray(geometry)
+    ? geometry.filter((g) => g && g.d && g.name)
+    : [];
   const map = svg("svg", { viewBox: "0 0 960 390", "aria-hidden": "true" });
   const ranking = $("#ranking");
-  ranking.replaceChildren();
-  for (const [n, count] of regions) {
-    const b = btn(n, () => {
-      select(n);
-      Array.from(ranking.children)
-        .find((x) => x.dataset.name === n)
-        ?.focus({ preventScroll: true });
-    });
-    b.dataset.name = n;
-    b.append(node("b", "", count));
-    b.setAttribute("aria-pressed", v.province === n);
-    ranking.append(b);
+  if (ranking) {
+    ranking.replaceChildren();
+    for (const [n, count] of regions) {
+      const b = btn(n, () => {
+        select(n);
+        Array.from(ranking.children)
+          .find((x) => x.dataset.name === n)
+          ?.focus({ preventScroll: true });
+      });
+      b.dataset.name = n;
+      b.append(node("b", "", count));
+      b.setAttribute("aria-pressed", v.province === n);
+      ranking.append(b);
+    }
   }
   function wire(el, n) {
     const title = svg("title", {});
     title.textContent = label(n);
     el.append(title);
-    el.onmouseenter = () => (legend.textContent = label(n));
+    el.onmouseenter = () => legend && (legend.textContent = label(n));
     el.onmouseleave = restore;
     if (totals.has(n)) el.onclick = () => select(n);
     else el.classList.add("unmapped");
     if (n === v.province) el.classList.add("picked");
     map.append(el);
   }
-  for (const g of geometry) wire(svg("path", { d: g.d }), g.name);
-  for (const [name, count] of regions) {
-    const g = geometry.find((x) => x.name === name);
-    if (!g) continue;
-    wire(
-      svg("circle", { cx: g.xy[0], cy: g.xy[1], r: 5 * Math.sqrt(count) }),
-      name,
-    );
+  if (shapes.length) {
+    for (const g of shapes) wire(svg("path", { d: g.d }), g.name);
+    for (const [name, count] of regions) {
+      const g = shapes.find((x) => x.name === name);
+      if (!g || !Array.isArray(g.xy)) continue;
+      wire(
+        svg("circle", {
+          cx: g.xy[0],
+          cy: g.xy[1],
+          r: 5 * Math.sqrt(count),
+        }),
+        name,
+      );
+    }
+    for (const [name, x, y] of [
+      ["Sumatra", 135, 59],
+      ["Jawa", 323, 340],
+      ["Kalimantan", 389, 232],
+      ["Sulawesi", 568, 78],
+      ["Papua", 861, 135],
+      ["Nusa Tenggara", 548, 359],
+    ]) {
+      const textLabel = svg("text", {
+        x,
+        y,
+        "text-anchor": "middle",
+        "pointer-events": "none",
+      });
+      textLabel.textContent = name;
+      map.append(textLabel);
+    }
   }
-  for (const [name, x, y] of [
-    ["Sumatra", 135, 59],
-    ["Jawa", 323, 340],
-    ["Kalimantan", 389, 232],
-    ["Sulawesi", 568, 78],
-    ["Papua", 861, 135],
-    ["Nusa Tenggara", 548, 359],
-  ]) {
-    const label = svg("text", {
-      x,
-      y,
-      "text-anchor": "middle",
-      "pointer-events": "none",
-    });
-    label.textContent = name;
-    map.append(label);
+  const mapBox = $("#map");
+  if (mapBox) {
+    if (shapes.length) mapBox.replaceChildren(map);
+    else
+      mapBox.replaceChildren(
+        node("p", "mapFallback", "Peta tidak tersedia; daftar wilayah tetap dapat digunakan."),
+      );
   }
-  $("#map").replaceChildren(map);
   const url = new URLSearchParams({ status: tab });
   if (v.province) url.set("province", v.province);
   if (v.period) url.set("period", v.period);
-  $("#atlasResults").href = "/?" + url;
-  $("#atlasResults").textContent = "Lihat " + rows.length + " kelompok →";
-  atlasStories(rows, v);
-  const archive = $("#archive");
+  const atlasResults = $("#atlasResults");
+  if (atlasResults) {
+    atlasResults.href = "/?" + url;
+    atlasResults.textContent = "Lihat " + rows.length + " kelompok →";
+  }
+  if (typeof atlasStories === "function") atlasStories(rows, v);
+  const archive = $("#archive"),
+    find = $("#find"),
+    reposts = $("#reposts"),
+    found = $("#found");
   function display() {
-    const scope = new Map(rows.map((i) => [i.id, i]));
+    if (!archive) return;
+    const scopeMap = new Map(rows.map((i) => [i.id, i]));
     const list = (
-      $("#reposts").checked
-        ? historyRows.filter((i) => scope.has(i.latestId))
+      reposts && reposts.checked
+        ? historyRows.filter((i) => scopeMap.has(i.latestId))
         : rows
     ).filter((i) =>
       text([i.title, i.province, i.kindLabel].join(" ")).includes(
-        text($("#find").value),
+        text(find ? find.value : ""),
       ),
     );
-    $("#found").textContent = list.length + " hasil";
+    if (found) found.textContent = list.length + " hasil";
     archive.replaceChildren();
     for (const i of list.sort((a, b) =>
-      String(b.publishedAt).localeCompare(String(a.publishedAt)),
+      String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")),
     )) {
       const r = link("", path(i), "record");
       r.append(
@@ -830,7 +1315,7 @@ function draw(rows, v) {
               : " · " + i.kindLabel),
         ),
         node("span", "", i.province || "—"),
-        node("span", "", states[scope.get(i.latestId).status]),
+        node("span", "", states[scopeMap.get(i.latestId)?.status] || ""),
         node("span", "", i.deadline || "—"),
       );
       archive.append(r);
@@ -838,43 +1323,59 @@ function draw(rows, v) {
     if (!list.length)
       archive.append(node("p", "", "Tidak ada hasil untuk filter ini."));
   }
-  $("#find").oninput = display;
-  $("#reposts").onchange = display;
+  if (find) find.oninput = display;
+  if (reposts) reposts.onchange = display;
   display();
 }
-let historyRows = [];
+async function loadJSON(url, fallback) {
+  for (const candidate of [url, url.replace(/^\//, "")]) {
+    try {
+      const response = await fetch(candidate);
+      if (response.ok) return await response.json();
+    } catch {}
+  }
+  return fallback;
+}
 async function start() {
+  loadScrollTarget();
   if (!$("#statuses")) {
     if (document.querySelector(".save") && ids().size) {
-      const response = await fetch("/data.json");
-      if (response.ok) {
-        aliases = (await response.json()).aliases;
-        paint();
-      }
+      try {
+        const data =
+          (await loadJSON("/data.json", null)) || window.__KKN_DATA__;
+        if (data && data.aliases && typeof data.aliases === "object") {
+          aliases = data.aliases;
+          paint();
+        }
+      } catch {}
     }
     return;
   }
-  const [data, geo, past] = await Promise.all(
-    ["/data.json", ...(atlas ? ["/provinces.json", "/history.json"] : [])].map(
-      async (url) => {
-        const r = await fetch(url);
-        if (!r.ok) throw Error(url);
-        return r.json();
-      },
-    ),
-  );
+  const data =
+    (await loadJSON("/data.json", null)) || window.__KKN_DATA__;
+  if (!data || !Array.isArray(data.items)) throw Error("data");
+  const [geo, past] = await Promise.all([
+    atlas ? loadJSON("/provinces.json", []) : [],
+    atlas ? loadJSON("/history.json", []) : [],
+  ]);
   items = data.items;
-  aliases = data.aliases;
-  geometry = geo || [];
-  historyRows = past || [];
-  if (saved && params.has("stage")) params.delete("stage");
-  if (saved) for (const x of stages) $("#stage").add(new Option(x, x));
+  aliases =
+    data.aliases && typeof data.aliases === "object" ? data.aliases : {};
+  geometry = Array.isArray(geo) ? geo : [];
+  historyRows = Array.isArray(past) ? past : [];
+  buildProgramIndex();
+  const tim = params.get("tim");
+  if (tim && !atlas && !saved) {
+    location.replace(path({ id: canonical(tim) }));
+    return;
+  }
+  if (saved) for (const x of stages) $("#stage")?.add(new Option(x, x));
   for (const k of names) {
     const f = field(k);
     if (params.has(k)) set(k, params.get(k));
-    if (f) f.oninput = change;
+    if (f && !f.closest("#filters")) f.oninput = change;
   }
-  for (const k of ["open", "future", "closed", "unknown", "all"]) {
+  for (const k of ["open", "future", "unknown", "closed", "all"]) {
     const b = btn("", () => {
       tab = k;
       change();
@@ -885,25 +1386,46 @@ async function start() {
   if (!atlas) {
     const openFilters = () => {
       const dialog = $("#filters");
-      if (!dialog.open) dialog.showModal();
-      $("#prodi").focus();
+      if (!dialog) return;
+      if (!dialog.open) { dialogDraft = captureFields(); dialog.showModal(); }
+      (
+        dialog.querySelector("#prodi") ||
+        dialog.querySelector("select, input")
+      )?.focus();
     };
-    $("#toggle").onclick = openFilters;
+    const toggle = $("#toggle");
+    if (toggle) toggle.onclick = openFilters;
     $("#quickProdi")?.addEventListener("click", openFilters);
-    for (const b of all("[data-close]"))
-      b.onclick = () => $("#filters").close();
-    $("#reset").onclick = reset;
-    $("#more").onclick = () => {
-      limit += 25;
-      render();
-      all(".team")[limit - 25]?.focus();
+    let dialogDraft = null;
+    const dialog = $("#filters");
+    const cancelDraft = () => {
+      if (dialogDraft) restoreFields(dialogDraft);
+      dialogDraft = null;
+      dialog?.close();
     };
+    dialog?.addEventListener("cancel", (ev) => { ev.preventDefault(); cancelDraft(); });
+    for (const b of all("[data-close]")) b.onclick = () => {
+      if (b.id === "done") { dialogDraft = null; dialog?.close(); change(); }
+      else cancelDraft();
+    };
+    const resetBtn = $("#reset");
+    if (resetBtn) resetBtn.onclick = () => {
+      for (const k of names) if (field(k)?.closest("#filters")) set(k, "");
+    };
+    const more = $("#more");
+    if (more)
+      more.onclick = () => {
+        limit += 25;
+        render();
+        all(".team")[limit - 25]?.focus();
+      };
     matchMedia("(max-width:820px)").onchange = render;
   }
   expiry();
   if (!params.has("status") && !items.some((i) => i.status === "open"))
     tab = "all";
   render();
+  applyScroll();
 }
 start().catch(() => {
   notice("Data tidak dapat dimuat");

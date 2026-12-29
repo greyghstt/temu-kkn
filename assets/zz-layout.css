@@ -1,280 +1,8 @@
-@font-face {
-  font-family: "Source Serif 4";
-  src: url(fonts/source-serif-4.woff2) format("woff2");
-  font-weight: 200 900;
-  font-display: swap;
-}
-:root {
-  --ink: #172a3a;
-  --green: #174eb6;
-  --muted: #526272;
-  --orange: #a53820;
-  --line: #d6d9d9;
-}
-.mast {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-height: 0;
-  padding: 18px 0;
-  display: flex;
-  justify-content: flex-start;
-  gap: 22px;
-  align-items: baseline;
-}
-.mast h1 {
-  font:
-    600 clamp(27px, 3vw, 42px) / 1.1 "Source Serif 4",
-    Georgia,
-    serif;
-  letter-spacing: -0.045em;
-  margin: 0;
-}
-.mast small {
-  color: var(--muted);
-  font:
-    500 14px/1.4 Inter,
-    sans-serif;
-}
-.mast small a {
-  color: var(--orange);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.terrain {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 32%;
-  height: 100%;
-  mask-image: linear-gradient(to right, transparent, #000);
-  z-index: -1;
-  color: #174eb6;
-  opacity: 0.35;
-}
-.toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
-  gap: 8px;
-}
-.toolbar label {
-  min-width: 0;
-}
-#quickProdi {
-  color: var(--green);
-  background: transparent;
-  border: 1px solid var(--green);
-}
-@media (min-width: 821px) {
-  .split:has(.explore) {
-    grid-template-columns: minmax(0, 1.85fr) minmax(240px, 1fr);
-  }
-}
-.explore {
-  padding: 20px 22px;
-  border-top: 2px solid var(--ink);
-  background: #f3f2ed;
-}
-.explore h2 {
-  font:
-    600 24px "Source Serif 4",
-    serif;
-  margin: 0 0 16px;
-}
-.explore a {
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  border-top: 1px solid var(--line);
-  padding: 13px 0;
-}
-.explore a:hover {
-  text-decoration: underline;
-}
-@media (max-width: 820px) {
-  .mast {
-    display: block;
-    padding: 12px 0;
-  }
-  .mast small {
-    display: block;
-    margin-top: 4px;
-  }
-  .toolbar {
-    grid-template-columns: 1fr auto auto;
-    gap: 6px;
-  }
-  .toolbar .search {
-    grid-column: 1/-1;
-  }
-  .toolbar :is(select, button) {
-    width: 100%;
-    font-size: 13px;
-    padding-inline: 6px;
-  }
-  .terrain {
-    display: none;
-  }
-  .toolbar #toggle svg {
-    display: none;
-  }
-  .explore {
-    display: none;
-  }
-}
-@media (max-width: 540px) {
-  .toolbar {
-    grid-template-columns: 1fr auto auto;
-  }
-  .toolbar label:has(#period) {
-    display: none;
-  }
-  .toolbar .search {
-    grid-column: 1/-1;
-  }
-  .toolbar .search input {
-    font-size: 16px;
-  }
-  .statuses button {
-    font-size: 12px;
-    padding: 4px 2px;
-    min-width: 0;
-  }
-  .statuses {
-    gap: 2px;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .statuses span {
-    display: block;
-  }
-  .sort {
-    padding: 0 0 4px;
-  }
-  .entry {
-    padding: 12px 4px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .terrain {
-    animation: reveal 0.38s ease-out;
-  }
-  .entry {
-    transition: background-color 0.14s;
-  }
-  .save:active {
-    transform: scale(0.94);
-  }
-  @keyframes reveal {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-  }
-}
-.entry small:only-of-type {
-  grid-column: 1/3;
-  text-align: left;
-  white-space: normal;
-}
-.entry .team {
-  font:
-    650 18px/1.3 Inter,
-    sans-serif;
-}
-.heading.mast {
-  margin: 0;
-  padding: 17px 0;
-}
-.toolbar #quickProdi,
-.toolbar #toggle {
-  grid-column: auto;
-  grid-row: auto;
-  min-height: 42px;
-}
-@media (max-width: 540px) {
-  .heading.mast {
-    padding: 9px 0;
-  }
-  .statuses {
-    display: flex;
-    justify-content: space-between;
-    overflow: visible;
-    margin: 4px 0;
-    gap: 1px;
-  }
-  .statuses button[data-status] {
-    display: flex;
-    flex-direction: column;
-    grid-column: auto;
-    grid-row: auto;
-    gap: 1px;
-    padding: 4px 0;
-    min-width: 0;
-    min-height: 40px;
-    font-size: clamp(10px, 2.9vw, 12px);
-    letter-spacing: -0.02em;
-  }
-  .statuses button span {
-    display: block;
-  }
-  .entry .team {
-    font-size: 17px;
-  }
-}
-.maptitle h2 {
-  color: #fff;
-}
-.paper .lead {
-  font-size: 17px;
-  line-height: 1.55;
-}
-.paper .auto {
-  color: #526272;
-  font-size: 13px;
-}
-.paper .sources,
-.history {
-  padding: 14px 0;
-  border-block: 1px solid var(--line);
-}
-.paper section {
-  scroll-margin-top: 80px;
-}
-.paper .switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.paper .switch a {
-  padding: 8px 0;
-}
-.paper .due {
-  flex-wrap: wrap;
-}
-.paper .due a {
-  font-size: 12px;
-}
-.paper ul {
-  padding-inline-start: 18px;
-}
-.paper .facts li {
-  padding-block: 6px;
-}
-#clearMap {
-  color: white;
-  background: #173957;
-  border: 1px solid #afcdec;
-}
-.choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
-  max-height: 180px;
-  overflow: auto;
-  gap: 6px;
-  border: 1px solid var(--line);
-  margin: 8px 0;
-}
+/* Legacy-route compatibility only. Loaded last by the static build, so keep
+   selectors scoped to old saved/atlas/agenda hooks and never restyle shared
+   home/profile components or specialized route CSS. */
+
+/* Old saved view empty state (site.js toggles .no-saved; saved.js toggles .saved-empty) */
 .no-saved :is(.toolbar, .tracker, .sort, #statuses, #chips, #preview) {
   display: none;
 }
@@ -282,72 +10,29 @@
   display: block;
 }
 .no-saved #list {
-  padding: 22px 0;
+  padding: 20px 0;
   border-top: 1px solid var(--line);
-}
-.agendaNote a,
-.agendaEmpty a,
-.source {
-  text-decoration: underline;
-}
-[hidden] {
-  display: none !important;
 }
 .saved-extra {
   position: relative;
   z-index: 1;
 }
-@media (max-width: 820px) {
-  nav a {
-    white-space: nowrap;
-    min-width: 0;
-    padding: 5px 1px;
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-  .toolbar .search input {
-    padding-left: 37px;
-  }
-  .agendaBar {
-    gap: 4px;
-  }
-  .agendaBar .tabs button {
-    min-height: 36px;
-    padding: 4px 6px;
-  }
-  .agendaGrid {
-    margin-top: 5px;
-  }
-  .weekStrip {
-    margin: 4px 0;
-  }
-  .weekStrip button {
-    min-height: 44px;
-    padding-block: 3px;
-  }
-  .agendaList .day h2 {
-    margin: 6px 0;
-  }
-  .eventMain small {
-    font-size: 13px;
-  }
-}
+
+/* Old atlas structural pieces not covered by atlas.css/map.css */
 #atlasActions {
   display: flex;
-  gap: 14px;
   align-items: center;
   flex-wrap: wrap;
+  gap: 14px;
   padding: 16px 0 28px;
   font-size: 14px;
 }
 #atlasActions a:first-child {
   margin-right: auto;
-  font-weight: 650;
+  font-weight: 600;
 }
 #map text {
-  font:
-    500 17px Inter,
-    sans-serif;
+  font: 500 17px var(--font-body);
   fill: #27465d;
   paint-order: stroke;
   stroke: #f2f8fb;
@@ -358,24 +43,23 @@
   display: grid;
   grid-template-columns: 1.5fr 1fr;
   gap: 26px;
-  border-top: 1px solid var(--ink);
-  padding: 32px 0 40px;
   margin: 32px 0;
+  padding: 32px 0 40px;
+  border-top: 1px solid var(--ink);
   border-bottom: 1px solid var(--line);
 }
 #official h2 {
-  font-size: clamp(25px, 3vw, 36px);
   margin: 6px 0;
+  font-size: clamp(25px, 3vw, 36px);
 }
 #official p {
   margin: 0 0 12px;
 }
 #official strong {
-  font:
-    560 clamp(50px, 6vw, 80px) / 1.1 "Source Serif 4",
-    serif;
-  letter-spacing: -0.06em;
-  color: var(--green);
+  color: var(--accent);
+  font: 600 clamp(50px, 6vw, 80px) / 1.1 var(--font-display);
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
 }
 #official dl {
   display: grid;
@@ -385,23 +69,35 @@
 }
 #official dt,
 #official dd {
-  border-bottom: 1px solid var(--line);
   margin: 0;
   padding: 9px 0;
+  border-bottom: 1px solid var(--line);
   line-height: 32px;
+}
+#official dt {
+  font-weight: 500;
 }
 #official dd {
   font-size: 24px;
   font-variant-numeric: tabular-nums;
 }
 #official a {
+  display: inline-block;
   font-size: 13px;
   text-decoration: underline;
 }
-@media (max-width: 720px) {
-  #official {
-    grid-template-columns: 1fr;
-    gap: 10px;
+#ranking {
+  max-height: clamp(290px, 45vh, 420px);
+}
+body[data-view="atlas"] .heading {
+  margin-block: 14px;
+}
+@media (max-width: 820px) {
+  body[data-view="atlas"] .heading {
+    margin: 10px 0;
+  }
+  #metrics small {
+    font-size: 11px;
   }
   #atlasActions {
     font-size: 13px;
@@ -410,35 +106,10 @@
     font-size: 24px;
   }
 }
-#map svg {
-  width: 100%;
-  height: auto;
-  max-height: clamp(225px, 36vh, 338px);
-}
-#ranking {
-  max-height: clamp(290px, 45vh, 420px);
-}
-body[data-view="atlas"] .heading {
-  margin-block: 14px;
-}
-#official dt {
-  font-weight: 500;
-}
-#official a {
-  display: inline-block;
-}
-@media (max-width: 820px) {
-  #ranking {
-    max-height: 144px;
-  }
-  #map svg {
-    max-height: 190px;
-  }
-  body[data-view="atlas"] .heading {
-    margin: 10px 0;
-  }
-  #metrics small {
-    font-size: 11px;
+@media (max-width: 720px) {
+  #official {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 }
 @media (max-width: 480px) {
@@ -452,33 +123,19 @@ body[data-view="atlas"] .heading {
     max-width: 100%;
   }
 }
-@media (max-width: 820px) {
-  body input[type="search"],
-  body input[type="text"],
-  body textarea,
-  #q,
-  #prodi {
-    font-size: 16px;
-  }
-  button[data-range],
-  button[data-filter],
-  #prevMonth,
-  #nextMonth,
-  .entry .save,
-  #sort,
-  button.has {
-    min-height: 44px;
-  }
-  #prevMonth,
-  #nextMonth,
-  .entry .save {
-    min-width: 44px;
-  }
+
+/* Old agenda inline links need underline to distinguish from surrounding text */
+.agendaNote a,
+.agendaEmpty a,
+.source {
+  text-decoration: underline;
 }
+
+/* Old agenda calendar-choice dialog (calendar.js) */
 #calendar-choice {
-  padding: 24px;
-  gap: 14px;
   width: min(420px, 92vw);
+  padding: 24px;
+  gap: 12px;
   border-radius: 12px;
 }
 #calendar-choice h2,
@@ -488,20 +145,92 @@ body[data-view="atlas"] .heading {
 }
 #calendar-choice a,
 #calendar-choice button {
+  min-height: 44px;
   padding: 12px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
   text-align: center;
   font-size: 15px;
-  min-height: 44px;
 }
 #calendar-choice a:first-of-type {
-  background: #15388a;
-  color: white;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+#calendar-choice a:first-of-type:hover {
+  background: var(--accent-strong);
+  text-decoration: none;
+}
+#calendar-choice small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .due button.ics {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--accent);
   font-size: 13px;
-  color: #15388a;
-  text-decoration: underline;
-  min-height: 40px;
+  font-weight: 600;
+}
+.due button.ics:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Compact editorial introduction: the result list is the primary task. */
+body[data-view="search"] .hero {
+  grid-template-columns: minmax(0,1fr) minmax(400px,1.2fr);
+  align-items: center;
+  gap: 24px;
+  margin-top: 18px;
+  padding: 20px 24px;
+  border: 0;
+  border-radius: 10px;
+  background: #123d38;
+  color: #fff;
+}
+body[data-view="search"] .hero::after,
+body[data-view="search"] .hero-copy::before { display: none; }
+body[data-view="search"] .hero h1 {
+  font-size: clamp(28px,3vw,40px);
+  color: #fff;
+  margin: 0 0 4px;
+}
+body[data-view="search"] .hero p,
+body[data-view="search"] .hero-metrics dt { color: #d8e7df; }
+body[data-view="search"] .hero-metrics { border: 0; max-width: none; }
+body[data-view="search"] .hero-metrics > * { border-color: #4f7469; padding: 0 12px; }
+body[data-view="search"] .hero-metrics dt { min-height: 0; }
+body[data-view="search"] .hero-metrics dd { color: #fff; margin: 0; }
+body[data-view="search"] .hero-metrics a { min-height: 44px; justify-content: flex-start; }
+body[data-view="search"] .hero-metrics a:hover { color: #c4f0d5; }
+body[data-view="search"] .hero a:focus-visible { outline-color: #c4f0d5; }
+body[data-view="search"] .toolbar { margin-top: 12px; }
+body[data-view="search"] #list { padding-top: 8px; }
+@media(max-width: 900px) {
+  body[data-view="search"] .hero { grid-template-columns: 1fr; gap: 12px; padding: 16px; margin-top: 12px; }
+  body[data-view="search"] .hero h1 { font-size: clamp(25px,6vw,32px); }
+  body[data-view="search"] .hero-metrics > * { padding: 0 8px; }
+}
+@media(max-width: 480px) {
+  body[data-view="search"] .hero { gap: 8px; padding: 12px; }
+  body[data-view="search"] .hero-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  body[data-view="search"] .hero-metrics dt { font-size: 10px; min-height: 2.4em; }
+  body[data-view="search"] .hero-metrics dd { font-size: 22px; }
+  body[data-view="search"] .hero-metrics > * { padding: 0 5px; }
+}
+@media(min-width: 821px) {
+  body[data-view="atlas"] .mapfilters {
+    flex: 0 1 340px;
+    display: grid;
+    grid-template-columns: minmax(120px,1fr) minmax(150px,1fr);
+    gap: 10px;
+  }
+  body[data-view="atlas"] .mapfilters label { width: 100%; }
+  body[data-view="atlas"] .atlasControls { gap: 12px; }
 }

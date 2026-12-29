@@ -25,3 +25,9 @@ Buka [semua status](http://127.0.0.1:8090/?status=all). Contoh memakai tenggat h
 - `tests/browser/` menguji situs dengan dataset lengkap. Pasang Playwright, @axe-core/playwright, Chromium dan Firefox pada lingkungan QA dan tunjuk KKN_MODULES ke direktori absolut node_modules. Skrip test.cjs, atlas.cjs dan journey.cjs menerima URL staging sebagai argumen pertama. Sampel dua tim hanya untuk smoke test.
 
 Gunakan sumber yang diizinkan. Pastikan detail pendaftaran pada tim bersangkutan. Jangan lampirkan pesan, tangkapan layar berisi kontak, cookie, database atau kunci dalam laporan masalah.
+
+## Data dan QA
+
+Direktori 2027 menyediakan pencarian dan filter prodi/fakultas, profil, atlas, agenda acara dengan ekspor kalender opsional, serta shortlist lokal dengan catatan, checklist dan perbandingan. Pipeline menggunakan snapshot domain privat tervalidasi; rekaman mentah tidak menjadi indeks publik. Ekstraksi dokumen schema 3 memproses bukti per halaman dengan cache dan validasi.
+
+Jalankan `./smoke.sh` untuk unit test dan build sintetis. Untuk uji browser, sediakan Playwright melalui `KKN_MODULES` dan jalankan `tests/browser/run.sh <site>`. Data fixture tidak menggambarkan data produksi.

@@ -26,7 +26,7 @@ OCR_LIVE=1 .ocr/bin/python -m unittest discover -s tests
 
 ## Rilis
 
-Tetapkan KKN_BASE ke origin HTTPS dan KKN_DB ke jalur absolut database yang disetujui. Dari root repo jalankan BASE=/srv/temu-kkn bash deploy/release.sh dengan direktori khusus rilis. Pemeriksaan integritas dan privasi menahan promosi jika gagal. Simpan nama rilis sebelumnya dan uji BASE=/srv/temu-kkn bash deploy/rollback.sh NAMA_RILIS di staging. Pertahankan versi aplikasi yang sesuai saat rollback. Sesuaikan contoh nginx dan uji nginx -t. Batasi origin ke loopback, gunakan proxy TLS, cache aset dan mitigasi DDoS di edge sesuai kapasitas. Pantau error, waktu pembaruan, antrean model, disk, pemulihan cadangan dan kedaluwarsa sumber. Jangan jalankan beban serangan di produksi.
+Dari root repo jalankan PROJECT="$PWD" BASE=/srv/temu-kkn DB=/path/to/approved/radar.sqlite bash deploy/release.sh dengan direktori khusus rilis dan database yang disetujui. Sesuaikan domain contoh pada kode/config untuk instalasi sendiri. Pemeriksaan integritas dan privasi menahan promosi jika gagal. Simpan nama rilis sebelumnya dan uji BASE=/srv/temu-kkn bash deploy/rollback.sh NAMA_RILIS di staging. Pertahankan versi aplikasi yang sesuai saat rollback. Sesuaikan contoh nginx dan uji nginx -t. Batasi origin ke loopback, gunakan proxy TLS, cache aset dan mitigasi DDoS di edge sesuai kapasitas. Pantau error, waktu pembaruan, antrean model, disk, pemulihan cadangan dan kedaluwarsa sumber. Jangan jalankan beban serangan di produksi.
 
 [Rujukan OCR](https://github.com/RapidAI/RapidOCR) · [Izin OpenCode](https://opencode.ai/docs/permissions/) · [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) · [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
 
@@ -39,3 +39,7 @@ Ikuti hanya subfolder berlabel panduan dan tautan PDF publik dalam batas redirec
 Dari engine, jalankan `python3 -m deploy.audit_documents --hash` sesudah antrean selesai. Kode keluar nonnol menandakan masalah integritas atau pekerjaan tersisa. Kolom review mencatat tautan tanpa akses, versi ambigu dan gambar tanpa teks yang terbaca. Kolom checked mencakup hasil kosong yang sah. Jumlah checked tidak menjamin kelengkapan isi atau ketepatan semantik.
 
 CI hanya memakai fixture sintetis. Ia tidak memakai rahasia, mengirim notifikasi, mengambil panduan atau mempromosikan rilis produksi.
+
+## Snapshot domain dan analisis dokumen
+
+Build kini menghasilkan snapshot SQLite privat mode 0600 di luar webroot, dengan pemeriksaan foreign key dan quick_check sebelum promosi. Mesin bukti PDF/poster schema 3 memproses semua bagian halaman terbaca secara resumable, memeriksa kutipan terhadap sumber, dan tidak menghapus fakta lama sampai hasil baru lengkap. Tautan multiversi memerlukan review; hanya fakta bersama dipublikasikan. Jangan taruh SQLite, hasil OCR, arsip aktual, atau rahasia dalam repositori.

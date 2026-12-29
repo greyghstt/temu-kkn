@@ -1,74 +1,1135 @@
-def _facts(i):
- o={}
- for k,rs in (("poster",i.get("posterFacts") or []),("guide",i.get("guideFacts") or [])):
-  for x in rs:
-   t=str(x.get("topic") or "").strip();s=str(x.get("text") or "").strip()
-   if t and s:
-    b=o.setdefault(t.casefold(),{"l":t,"r":[],"s":set()});n=" ".join(s.casefold().split())
-    if n not in b["s"]:b["s"].add(n);b["r"].append((k,x))
- return o
-def _fl(rs,e):
- return '<ul class="facts">'+"".join(f"<li>{e(x.get('text'))}</li>" for _,x in rs)+"</ul>" if rs else ""
-def _sec(s,t,b):return f'<section id="{s}"><h2>{t}</h2>{b}</section>'
-def _dl(rs,e):return "<dl>"+"".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k,v in rs)+"</dl>"
-def detail(i,ctx):
- c=ctx;e=c["e"];icon=c["icon"];day=c["day"];labels=c["labels"];save=c["save"];href=c["href"];ext=c["ext"];place=c["place"]
- groups=c.get("groups") or {};quote=c["quote"];base=c["BASE"];create_ics=c["create_ics"];J="".join
- g=i.get;id_=g("id");latest=g("latestId",id_);fresh=latest==id_;active=fresh and g("status")=="open" and g("year")==2027
- if active:create_ics(i)
- F=_facts(i);fl=lambda k:_fl(F.get(k,{}).get("r",[]),e)
- clock=" · "+g("deadlineAt")[11:16]+" WIB" if g("deadlineAt") else ""
- st=labels.get(g("status"),"Cek jadwal") if g("year")==2027 else "Arsip"
- due=("Mulai "+day(g("starts")) if g("status")=="future" else "Tenggat "+day(g("deadline"))+clock if g("deadline") else "Jadwal belum jelas")
- calendar_action=f'<a href="/oprec/{e(id_)}.ics" data-title="{e(i["title"])}" data-when="{e(i.get("deadlineAt") or i["deadline"])}" download>Kalender</a>' if active else ""
- head=('<a class="back" href="/">← Semua tim</a>'
-  f'<article class="paper" data-team="{e(id_)}" data-start-date="{e(g("starts") or "")}" data-until="{e(g("deadlineAt") or ((g("deadline")+"T23:59:59+07:00") if g("deadline") else ""))}">'
-  f'<div class="kicker"><span>{e(g("kindLabel"))} · {day(g("publishedAt"))}</span>{save(i)}</div>'
-  f'<h1>{e(g("title"))}</h1><div class="place">{icon("pin")}{e(place(i))}</div>'
-  f'<div class="due"><b>{e(st)}</b><span>{e(due)}</span>{calendar_action if active else ""}</div>'
-  f'<div class="actions">{ext(g("applyUrl"),"Daftar","primary") if active else ("" if fresh else f"<a href=\"/oprec/{e(latest)}/\" class=\"primary\">Versi terbaru →</a>")}{ext(g("guideUrl"),"Panduan asli","secondary")}<button class="share">Salin tautan</button><a class="full" href="{e(href(i))}">Buka halaman ↗</a></div>'
-  '<div class="switch"><a href="#ringkas">Ringkasan</a><a href="#jadwal">Jadwal</a><a href="#syarat">Syarat</a><a href="#panduan">Sumber</a><a href="#asli">Pengumuman</a></div>')
- lead=" · ".join(x for x in (place(i),("Periode "+str(g("period"))+" · " if g("period") else "")+str(g("year") or "Tahun belum jelas"),g("kindLabel")) if x)+"."
- lead+=(" Tenggat "+day(g("deadline"))+"." if g("deadline") else " Mulai "+day(g("starts"))+"." if g("starts") else " Jadwal belum jelas.")
- meta=[("Tema",g("theme"))] if g("theme") else []
- if g("clusters"):meta.append(("Klaster",", ".join(g("clusters"))))
- ring=_sec("ringkas","Ringkasan",f'<p class="lead">{e(lead)}</p>'+(_dl(meta,e) if meta else "")+'<p class="auto">Hasil otomatis. Konfirmasi syarat ke panitia.</p>')
- jr=[]
- if g("starts"):jr.append(("Mulai",day(g("starts"))))
- if g("deadline"):jr.append(("Tenggat",day(g("deadline"))+clock))
- if g("publishedAt"):jr.append(("Diterbitkan",day(g("publishedAt"))))
- if g("kindLabel"):jr.append(("Jenis",g("kindLabel")))
- jr.append(("Status",st))
- jf=fl("jadwal") or ("" if (g("deadline") or g("starts")) else "<p>Jadwal belum jelas.</p>")
- jadwal=_sec("jadwal","Jadwal",_dl(jr,e)+jf)
- syarat=_sec("syarat","Syarat",fl("syarat") or "<p>Belum tercantum.</p>")
- berkas=_sec("berkas","Berkas",fl("berkas") or "<p>Belum tercantum.</p>")
- ex=[p for p in (g("excludedPrograms") or []) if p];exs=set(ex)
- req=[p for p in (g("requiredPrograms") or []) if p and p not in exs]
- pref=[p for p in (g("preferredPrograms") or []) if p and p not in exs]
- progs=[p for p in (g("programs") or []) if p and p not in exs]
- oth=[p for p in progs if p not in set(req)|set(pref)]
- pr=[]
- if g("allPrograms"):pr.append(("Cakupan","Terbuka untuk semua prodi"))
- if req:pr.append(("Disebut dalam syarat",", ".join(req)))
- if pref:pr.append(("Diutamakan",", ".join(pref)))
- if oth and not g("allPrograms"):pr.append(("Program studi",", ".join(oth)))
- if not g("allPrograms") and not req and not pref and not oth:pr.append(("Program studi","Belum disebutkan"))
- if ex:pr.append(("Pengecualian",", ".join(ex)))
- prodi=_sec("prodi","Prodi",_dl(pr,e)+fl("prodi"))
- roles=[r for r in (g("roles") or []) if r]
- rh='<ul class="tags">'+J(f"<li>{e(r)}</li>" for r in roles)+"</ul>" if roles else ""
- df=fl("divisi")
- if not rh and not df:df="<p>Belum disebutkan.</p>"
- divisi=_sec("divisi","Divisi",rh+df)
- biaya=_sec("biaya","Biaya",fl("biaya") or "<p>Belum tercantum; bukan berarti gratis.</p>")
- gr=J(f'<li><b>{e(x.get("topic"))} · Hal. {e(x.get("page"))}</b>{e(x.get("text"))}</li>' for x in (g("guideFacts") or []))
- prs=J(f'<li><b>{e(x.get("topic"))} · Poster</b>{e(x.get("text"))}</li>' for x in (g("posterFacts") or []))
- sf=(f'<ul class="facts">{gr}</ul>' if gr else "")+(f'<ul class="facts">{prs}</ul>' if prs else "")
- if not sf:sf="<p>Belum ada kutipan.</p>"+("<p>Lihat panduan.</p>" if g("guideUrl") else "<p>Panduan belum ada.</p>")
- sumber='<details class="sources" id="panduan"><summary>Periksa sumber</summary>'+f'<p class="auto">{e("Kutipan" if g("hermes") else "Ekstraksi otomatis")} · {e({"vision":"Transkripsi visual","text":"Teks PDF","ocr":"OCR"}.get(g("guideMethod"),"PDF"))}</p>{sf}'+"</details>"
- asli=_sec("asli","Pengumuman",f'<div class="original">{e(g("body"))}</div><div class="actions">{ext(g("sourceUrl"),"Sumber")}{J(ext(u,"Tautan "+str(n+1)) for n,u in enumerate(x for x in (g("links") or []) if x not in (g("guideUrl"),g("applyUrl"))))}{ext("https://wa.me/?text="+quote(base+href(i),safe=""),"Bagikan WhatsApp")}</div>')
- grp=groups.get(latest,[])
- hist=J(f'<a href="{e(href(v))}">{day(v.get("publishedAt"))} · {e(v.get("kindLabel"))}</a>' for v in grp if v.get("id")!=id_)
- history=f'<details class="history"><summary>Riwayat tim ({len(grp)})</summary>{hist}</details>' if hist else ""
- return head+ring+jadwal+syarat+berkas+prodi+divisi+biaya+sumber+asli+history+"</article>"
+"""Full-page team profile renderer. Public projection only."""
+
+from datetime import date, datetime, timedelta, timezone
+from html import escape
+import re
+from urllib.parse import urlsplit
+
+from export_data import ALIASES, scrub
+
+WIB = timezone(timedelta(hours=7))
+SOURCE_PRIORITY = {"announcement": 0, "guide": 1, "poster": 2}
+TOPIC_MAP = {
+    "prodi": "Prodi",
+    "divisi": "Divisi",
+    "berkas": "Berkas",
+    "jadwal": "Jadwal",
+    "syarat": "Syarat",
+    "biaya": "Biaya",
+    "profil": "Profil",
+    "tema": "Tema",
+    "program kerja": "Program kerja",
+    "lokasi": "Lokasi",
+}
+NEW_TOPICS = {"Profil", "Tema", "Program kerja", "Lokasi"}
+FACT_LABEL = re.compile(
+    r"^\s*(?:profil(?:\s+tim)?|tema(?:\s+(?:besar|kegiatan|program|kkn))?|"
+    r"program\s+kerja|proker|lokasi(?:\s+kegiatan)?)"
+    r"(?:\s*[:：\-–—]\s*|\s+)",
+    re.I,
+)
+GENERIC_FACT = re.compile(
+    r"^(?:profil(?:\s+tim)?|tema(?:\s+(?:besar|kegiatan|program|kkn))?|"
+    r"program\s+kerja|proker|lokasi(?:\s+kegiatan)?|"
+    r"belum\s+(?:disebutkan?|ada|diketahui)|tidak\s+diketahui|"
+    r"n/?a|unknown|kkn(?:-ppm)?(?:\s+ugm)?|kegiatan\s+kkn)$",
+    re.I,
+)
+SCOPE_LABELS = {
+    "program": "Prodi",
+    "cluster": "Klaster",
+    "faculty": "Fakultas/sekolah",
+    "division": "Divisi",
+    "round": "Putaran",
+    "cohort": "Angkatan",
+}
+EVENT_LABELS = {
+    "registration_open": "Pendaftaran dibuka",
+    "registration_close": "Tenggat pendaftaran",
+    "screening": "Seleksi berkas",
+    "interview": "Wawancara",
+    "results": "Pengumuman hasil",
+    "briefing": "Pembekalan",
+    "deployment": "Pelaksanaan / penerjunan",
+}
+GROUP_LABELS = {
+    "required": "Wajib",
+    "preferred": "Diutamakan",
+    "all": "Terbuka untuk semua",
+    "excluded": "Dikecualikan",
+    "unspecified": "Belum disebut",
+    "unknown": "Tidak diketahui",
+}
+GROUP_ORDER = ["required", "preferred", "all", "excluded", "unspecified", "unknown"]
+METHOD_LABELS = {
+    "vision": "Transkripsi visual",
+    "text": "Teks PDF",
+    "ocr": "OCR",
+}
+
+
+def _e(value):
+    return escape(str(value or ""), quote=True)
+
+
+def _clean(value):
+    return scrub(str(value)) if value not in (None, "") else ""
+
+
+def _norm(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+def _fact_body(topic, text):
+    s = _clean(text).strip()
+    if topic in NEW_TOPICS:
+        s = FACT_LABEL.sub("", s, count=1).strip()
+    return s
+
+
+def _meaningful_fact_text(topic, text):
+    body = _fact_body(topic, text)
+    if len(body) < 3 or not re.search(r"[A-Za-z0-9]", body):
+        return False
+    return not GENERIC_FACT.fullmatch(body.strip(" .!?;:-–—"))
+
+
+def _fact_bodies(facts, topic):
+    bodies = []
+    seen = set()
+    for fact in facts.get(topic) or []:
+        raw = fact.get("text") or ""
+        if not _meaningful_fact_text(topic, raw):
+            continue
+        body = _fact_body(topic, raw)
+        key = _norm(body)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        bodies.append(body)
+    return bodies
+
+
+def _province_duplicate(loc, prov):
+    if not loc or not prov:
+        return False
+    loc_l = loc.casefold()
+    prov_l = prov.casefold()
+    if prov_l in loc_l:
+        return True
+    names = {prov_l}
+    for alias, canon in ALIASES.items():
+        if canon.casefold() == prov_l:
+            names.add(alias.casefold())
+    parts = re.split(r"[,/()]", loc)
+    if len(parts) > 1 and parts[-1].strip().casefold() in names:
+        return True
+    for name in sorted(names, key=len, reverse=True):
+        match = re.search(r"(?:^|[\s,/(])" + re.escape(name) + r"$", loc_l)
+        if not match:
+            continue
+        prefix = loc_l[: match.start()].strip()
+        if re.search(r"\b(?:kota|kabupaten|kecamatan|desa)$", prefix):
+            continue
+        return True
+    return False
+
+
+def _safe_https(url):
+    if not isinstance(url, str):
+        return ""
+    url = url.strip()
+    if not url.startswith("https://") or any(c in url for c in ' \t\r\n"<>'):
+        return ""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or "@" in parsed.netloc:
+            return ""
+    except ValueError:
+        return ""
+    return url
+
+
+def _host(url):
+    try:
+        return urlsplit(url).hostname or ""
+    except ValueError:
+        return ""
+
+
+def _valid_date(value):
+    try:
+        date.fromisoformat(str(value)[:10])
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _day(value, ctx):
+    if not value:
+        return ""
+    raw = str(value)[:10]
+    fn = ctx.get("day")
+    if callable(fn):
+        try:
+            return fn(raw)
+        except Exception:
+            pass
+    return raw
+
+
+def _time_wib(value):
+    if not value:
+        return ""
+    raw = str(value).strip()
+    if "T" not in raw and " " not in raw:
+        return ""
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=WIB)
+        return dt.astimezone(WIB).strftime("%H:%M")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _section(section_id, title, body):
+    return f'<section id="{_e(section_id)}"><h2>{_e(title)}</h2>{body}</section>'
+
+
+def _canon_topic(topic):
+    raw = str(topic or "").strip()
+    return TOPIC_MAP.get(raw.casefold(), raw or "Lainnya")
+
+
+def _facts(item):
+    out = {}
+    order = []
+    for source_key, label in (("guideFacts", "Panduan"), ("posterFacts", "Poster")):
+        for fact in item.get(source_key) or []:
+            if not isinstance(fact, dict):
+                continue
+            topic = _clean(fact.get("topic")).strip()
+            text = _clean(fact.get("text") or fact.get("quote")).strip()
+            if not topic or not text:
+                continue
+            canon = _canon_topic(topic)
+            if canon in NEW_TOPICS and not _meaningful_fact_text(canon, text):
+                continue
+            key = _norm(text)
+            if not key:
+                continue
+            if key not in out:
+                out[key] = {
+                    "topic": canon,
+                    "text": text,
+                    "sources": [],
+                }
+                order.append(key)
+            source = label
+            if source_key == "guideFacts":
+                page = fact.get("page")
+                if page not in (None, ""):
+                    source += f" hal. {page}"
+            if source not in out[key]["sources"]:
+                out[key]["sources"].append(source)
+    by_topic = {}
+    for key in order:
+        fact = out[key]
+        by_topic.setdefault(fact["topic"], []).append(fact)
+    return by_topic
+
+
+def _fact_list(items):
+    if not items:
+        return ""
+    rows = []
+    for fact in items:
+        rows.append(f'<li><p>{_e(fact["text"])}</p></li>')
+    return '<ul class="fact-list">' + "".join(rows) + "</ul>"
+
+
+def _state(item, ctx):
+    get = item.get
+    item_id = get("id")
+    latest = get("latestId") or item_id
+    fresh = latest == item_id
+    year = get("year")
+    raw = str(get("status") or "").casefold()
+    deadline = get("deadline") or ""
+    deadline_at = get("deadlineAt") or ""
+    starts = get("starts") or ""
+    labels = ctx.get("labels") or {}
+    if not fresh:
+        key, label = "alias", "Versi lama"
+    elif year != 2027:
+        key, label = "archive", "Arsip"
+    elif raw == "open" and deadline:
+        key, label = "open", labels.get("open", "Dibuka")
+    elif raw == "future" and starts:
+        key, label = "future", labels.get("future", "Segera buka")
+    elif raw == "closed":
+        key, label = "closed", labels.get("closed", "Ditutup")
+    elif raw == "verify":
+        key, label = "verify", labels.get("verify", "Periksa jadwal")
+    else:
+        key, label = "unknown", labels.get("unknown", "Cek jadwal")
+    active = bool(fresh and year == 2027 and key == "open" and deadline)
+    return {
+        "key": key,
+        "label": label,
+        "fresh": fresh,
+        "latest": latest,
+        "active": active,
+        "deadline": deadline,
+        "deadlineAt": deadline_at,
+        "starts": starts,
+    }
+
+
+def _deadline_phrase(deadline, deadline_at, ctx):
+    date_text = _day(deadline, ctx)
+    clock = _time_wib(deadline_at)
+    if clock:
+        return f"{date_text} · {clock} WIB"
+    return f"{date_text} · Jam belum diumumkan"
+
+
+def _due_text(item, state, ctx):
+    key = state["key"]
+    deadline = state["deadline"]
+    deadline_at = state["deadlineAt"]
+    starts = state["starts"]
+    if key == "alias":
+        return "Status dan tenggat mengikuti versi terbaru."
+    if key == "archive":
+        year = item.get("year")
+        if deadline:
+            return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
+        return "Arsip" + (f" {year}" if year else "")
+    if key == "open":
+        return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
+    if key == "future":
+        parts = []
+        if starts:
+            parts.append("Mulai " + _day(starts, ctx))
+        if deadline:
+            parts.append("Tenggat " + _deadline_phrase(deadline, deadline_at, ctx))
+        return " · ".join(parts) if parts else "Jadwal buka belum tercantum"
+    if key == "closed":
+        if deadline:
+            return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
+        return "Tanggal tenggat belum tercatat"
+    if key == "verify":
+        if deadline:
+            return "Tenggat belum terverifikasi · " + _day(deadline, ctx)
+        return "Jadwal perlu diperiksa di pengumuman asli"
+    if deadline:
+        return "Tenggat belum terverifikasi · " + _day(deadline, ctx)
+    return "Jadwal belum jelas"
+
+
+def _calendar_action(item, state):
+    if not state["active"]:
+        return ""
+    when = state["deadlineAt"] or state["deadline"]
+    if not when:
+        return ""
+    return (
+        f'<a class="ics" href="/oprec/{_e(item.get("id"))}.ics" '
+        f'data-title="{_e(_clean(item.get("title")))}" data-when="{_e(when)}" download>Kalender</a>'
+    )
+
+
+def _save_button(item, ctx):
+    latest = item.get("latestId") or item.get("id")
+    title = _clean(item.get("title")) or "tim"
+    icon_fn = ctx.get("icon")
+    svg = ""
+    if callable(icon_fn):
+        try:
+            svg = icon_fn("save")
+        except Exception:
+            svg = ""
+    if not svg:
+        svg = (
+            '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">'
+            '<path d="M5 3h14v18l-7-4-7 4z"/></svg>'
+        )
+    return (
+        f'<button type="button" class="save" data-id="{_e(latest)}" '
+        f'aria-label="Simpan {_e(title)}" aria-pressed="false">{svg}'
+        '<span class="save-label save-label-on">Simpan</span>'
+        '<span class="save-label save-label-off">Tersimpan</span></button>'
+    )
+
+
+def _share_button():
+    return '<button type="button" class="share" aria-label="Bagikan tautan tim">Bagikan</button>'
+
+
+def _action_link(url, label, cls=""):
+    safe = _safe_https(url)
+    if not safe:
+        return ""
+    attr = f' class="{_e(cls)}"' if cls else ""
+    return (
+        f'<a{attr} href="{_e(safe)}" target="_blank" '
+        f'rel="noopener noreferrer nofollow">{_e(label)} ↗</a>'
+    )
+
+
+def _actions(item, state, ctx):
+    key = state["key"]
+    fresh = state["fresh"]
+    latest = state["latest"]
+    apply_url = _safe_https(item.get("applyUrl"))
+    guide_url = _safe_https(item.get("guideUrl"))
+    parts = []
+    if not fresh:
+        parts.append(
+            f'<a class="primary" href="/oprec/{_e(latest)}/">Versi terbaru →</a>'
+        )
+    elif key == "open" and apply_url:
+        parts.append(_action_link(apply_url, "Daftar", "primary"))
+    elif key in ("unknown", "verify") and apply_url:
+        parts.append(_action_link(apply_url, "Periksa pendaftaran", "primary"))
+    elif key == "closed":
+        parts.append('<a class="primary" href="/?status=open">Cari tim serupa</a>')
+        parts.append('<a class="secondary" href="#asli">Cek pengumuman</a>')
+    elif key in ("future", "unknown", "verify", "archive"):
+        parts.append('<a class="primary" href="#asli">Cek pengumuman</a>')
+    if fresh and key == "open" and not apply_url:
+        parts.append('<a class="primary" href="#asli">Cek pengumuman</a>')
+    if guide_url:
+        parts.append(_action_link(guide_url, "Panduan asli", "secondary"))
+    parts.append(_save_button(item, ctx))
+    parts.append(_share_button())
+    return '<div class="actions">' + "".join(parts) + "</div>"
+
+
+def _switch(has_divisi, has_program=False):
+    links = [
+        ("#ringkas", "Ringkasan"),
+        ("#prodi", "Kelayakan"),
+        ("#jadwal", "Jadwal"),
+        ("#syarat", "Syarat"),
+        ("#berkas", "Berkas & biaya"),
+    ]
+    if has_divisi:
+        links.append(("#divisi", "Divisi"))
+    if has_program:
+        links.append(("#program", "Program kerja"))
+    links.extend([("#asli", "Pengumuman"), ("#sumber", "Sumber")])
+    return (
+        '<nav class="switch" aria-label="Bagian profil">'
+        + "".join(f'<a href="{href}">{_e(label)}</a>' for href, label in links)
+        + "</nav>"
+    )
+
+
+def _overview(item, state, ctx, switch_html, facts=None):
+    facts = facts or {}
+    get = item.get
+    kicker_parts = []
+    kind_label = _clean(get("kindLabel"))
+    if kind_label:
+        kicker_parts.append(f"<span>{_e(kind_label)}</span>")
+    published = get("publishedAt")
+    if published:
+        kicker_parts.append(
+            f'<span>Diunggah <time datetime="{_e(str(published)[:10])}">'
+            f"{_e(_day(published, ctx))}</time></span>"
+        )
+    kicker = (
+        '<div class="kicker">' + "".join(kicker_parts) + "</div>"
+        if kicker_parts
+        else ""
+    )
+    title = _clean(get("title")) or "Nama tim belum tersedia"
+    alias_note = ""
+    if not state["fresh"]:
+        alias_note = (
+            '<p class="alias-note">Halaman ini versi lama. '
+            f'<a href="/oprec/{_e(state["latest"])}/">Buka versi terbaru →</a></p>'
+        )
+    loc = _clean(get("location"))
+    prov = _clean(get("province"))
+    duplicate_province = _province_duplicate(loc, prov)
+    if duplicate_province:
+        prov = ""
+    place_text = ""
+    place_fn = ctx.get("place")
+    if callable(place_fn) and not duplicate_province:
+        try:
+            place_text = _clean(place_fn(item))
+        except Exception:
+            place_text = ""
+    if not place_text:
+        place_text = ", ".join(x for x in (loc, prov) if x) or "Lokasi belum tertera"
+    pin = ""
+    icon_fn = ctx.get("icon")
+    if callable(icon_fn):
+        try:
+            pin = icon_fn("pin")
+        except Exception:
+            pin = ""
+    meta = []
+    if get("period"):
+        meta.append(f"Periode {_e(get('period'))}")
+    if get("year"):
+        meta.append(_e(get("year")))
+    meta_line = (
+        f'<div class="meta-line">{" · ".join(meta)}</div>'
+        if meta
+        else '<div class="meta-line">Periode belum tercantum</div>'
+    )
+    due_text = _due_text(item, state, ctx)
+    calendar = _calendar_action(item, state)
+    due = (
+        f'<div class="due due-{_e(state["key"])}"><b>{_e(state["label"])}</b>'
+        f"<span>{_e(due_text)}</span>{calendar}</div>"
+    )
+    actions = _actions(item, state, ctx)
+    theme = _clean(get("theme")).strip()
+    if theme and not _meaningful_fact_text("Tema", theme):
+        theme = ""
+    if not theme:
+        theme_bodies = _fact_bodies(facts, "Tema")
+        theme = theme_bodies[0] if theme_bodies else ""
+    overview_rows = [("Tema", theme)] if theme else []
+    clusters = [_clean(c) for c in (get("clusters") or []) if c]
+    if not clusters:
+        clusters = [_clean(c) for c in (get("mentionedClusters") or []) if c]
+    if clusters:
+        overview_rows.append(("Klaster", ", ".join(clusters)))
+    overview_dl = (
+        '<dl class="overview-facts">'
+        + "".join(
+            f"<dt>{_e(key)}</dt><dd>{_e(value)}</dd>"
+            for key, value in overview_rows
+        )
+        + "</dl>"
+    )
+    profile_summary = _clean(get("profileSummary")).strip()
+    if profile_summary and not _meaningful_fact_text("Profil", profile_summary):
+        profile_summary = ""
+    if not profile_summary:
+        profile_summary = " ".join(_fact_bodies(facts, "Profil"))
+    summary_html = (
+        f'<p class="profile-summary">{_e(profile_summary)}</p>'
+        if profile_summary
+        else ""
+    )
+    theme_facts = facts.get("Tema") or []
+    theme_notes = ""
+    if theme_facts and (
+        len(theme_facts) > 1
+        or (
+            theme
+            and _norm(_fact_body("Tema", theme_facts[0]["text"])) != _norm(theme)
+        )
+    ):
+        theme_notes = (
+            '<div class="fact-group"><h3>Tema dari sumber</h3>'
+            + _fact_list(theme_facts)
+            + "</div>"
+        )
+    location_facts = facts.get("Lokasi") or []
+    location_notes = (
+        '<div class="fact-group"><h3>Lokasi dari sumber</h3>'
+        + _fact_list(location_facts)
+        + "</div>"
+        if location_facts and any(_norm(_fact_body("Lokasi", f["text"])) not in _norm(place_text) for f in location_facts)
+        else ""
+    )
+    return (
+        '<section id="ringkas" class="profile-overview" aria-labelledby="profile-title">'
+        f"{kicker}<h1 id=\"profile-title\">{_e(title)}</h1>{alias_note}"
+        f'<div class="place">{pin}{_e(place_text)}</div>{meta_line}{due}{actions}'
+        f"{summary_html}{overview_dl}{theme_notes}{location_notes}{switch_html}</section>"
+    )
+
+
+def _timeline_events(item, state):
+    raw = []
+    for event in item.get("events") or []:
+        if not isinstance(event, dict):
+            continue
+        kind = str(event.get("kind") or "").strip()
+        day_value = str(event.get("date") or "").strip()[:10]
+        if not kind or not _valid_date(day_value):
+            continue
+        end_value = str(event.get("endDate") or "").strip()[:10] or None
+        if end_value and not _valid_date(end_value):
+            end_value = None
+        at = str(event.get("at") or "").strip() or None
+        raw.append(
+            {
+                "kind": kind,
+                "date": day_value,
+                "endDate": end_value,
+                "at": at,
+                "timezone": str(event.get("timezone") or "").strip() or None,
+                "precision": str(event.get("precision") or "").strip()
+                or ("minute" if at else "date"),
+                "source": str(event.get("source") or "announcement").strip()
+                or "announcement",
+                "revised": bool(event.get("revised")),
+            }
+        )
+    has_open = any(e["kind"] == "registration_open" for e in raw)
+    has_close = any(e["kind"] == "registration_close" for e in raw)
+    if not has_open and state["starts"] and _valid_date(state["starts"]):
+        raw.append(
+            {
+                "kind": "registration_open",
+                "date": state["starts"][:10],
+                "endDate": None,
+                "at": None,
+                "timezone": None,
+                "precision": "date",
+                "source": "announcement",
+                "revised": False,
+            }
+        )
+    if not has_close and state["deadline"] and _valid_date(state["deadline"]):
+        raw.append(
+            {
+                "kind": "registration_close",
+                "date": state["deadline"][:10],
+                "endDate": None,
+                "at": state["deadlineAt"] or None,
+                "timezone": None,
+                "precision": "minute" if state["deadlineAt"] else "date",
+                "source": "announcement",
+                "revised": False,
+            }
+        )
+    best = {}
+    for event in raw:
+        key = (
+            event["kind"],
+            event["date"],
+            event["endDate"],
+            event["at"],
+            event["precision"],
+            event["revised"],
+        )
+        old = best.get(key)
+        if old is None or SOURCE_PRIORITY.get(event["source"], 9) < SOURCE_PRIORITY.get(
+            old["source"], 9
+        ):
+            best[key] = event
+    events = list(best.values())
+    timed = {
+        (e["kind"], e["date"], e["endDate"], e["revised"])
+        for e in events
+        if e["at"]
+    }
+    events = [
+        e
+        for e in events
+        if e["at"] or (e["kind"], e["date"], e["endDate"], e["revised"]) not in timed
+    ]
+    order = {
+        "registration_open": 0,
+        "registration_close": 1,
+        "screening": 2,
+        "interview": 3,
+        "results": 4,
+        "briefing": 5,
+        "deployment": 6,
+    }
+    events.sort(
+        key=lambda e: (
+            e["date"],
+            e["endDate"] or "",
+            order.get(e["kind"], 99),
+            e["at"] or "",
+            e["kind"],
+        )
+    )
+    return events
+
+
+def _event_label(kind):
+    return EVENT_LABELS.get(kind, _clean(kind).replace("_", " ").strip().capitalize() or "Acara")
+
+
+def _event_date_html(event, ctx):
+    start = _day(event["date"], ctx)
+    if event["endDate"] and event["endDate"] != event["date"]:
+        end = _day(event["endDate"], ctx)
+        return (
+            f'<time datetime="{_e(event["date"])}">{_e(start)}</time> – '
+            f'<time datetime="{_e(event["endDate"])}">{_e(end)}</time>'
+        )
+    return f'<time datetime="{_e(event["date"])}">{_e(start)}</time>'
+
+
+def _event_time_html(event):
+    if event["at"]:
+        clock = _time_wib(event["at"])
+        if clock:
+            zone = event.get("timezone")
+            note = (
+                f" · zona asli {zone}"
+                if zone and str(zone).upper() != "WIB"
+                else ""
+            )
+            return f'<small class="timeline-time">{_e(clock)} WIB{_e(note)}</small>'
+    return '<small class="timeline-time">Jam belum diumumkan</small>'
+
+
+def _timeline_section(item, state, ctx, facts):
+    events = _timeline_events(item, state)
+    rows = []
+    for event in events:
+        badges = []
+        if event["revised"]:
+            badges.append('<span class="badge badge-change">Berubah</span>')
+        if event["kind"] == "registration_close" and state["key"] in ("verify", "unknown"):
+            badges.append('<span class="badge badge-warn">Perlu dicek</span>')
+        rows.append(
+            '<li class="timeline-item">'
+            f'<div class="timeline-date">{_event_date_html(event, ctx)}</div>'
+            f'<div class="timeline-body"><strong>{_e(_event_label(event["kind"]))}</strong>'
+            f'{"".join(badges)}{_event_time_html(event)}</div></li>'
+        )
+    timeline_html = (
+        '<ol class="timeline">' + "".join(rows) + "</ol>"
+        if rows
+        else '<p class="empty">Jadwal belum jelas. Periksa pengumuman asli.</p>'
+    )
+    warning = (
+        '<p class="empty">Ada jadwal yang perlu dikonfirmasi. '
+        "Periksa pengumuman asli sebelum mendaftar.</p>"
+        if state["key"] == "verify" or (state["key"] == "unknown" and events)
+        else ""
+    )
+    notes = facts.get("Jadwal") or []
+    notes_html = (
+        '<div class="timeline-notes"><h3>Catatan jadwal dari sumber</h3>'
+        + _fact_list(notes)
+        + "</div>"
+        if notes
+        else ""
+    )
+    return _section("jadwal", "Jadwal", warning + timeline_html + notes_html)
+
+
+def _scope_label(scope):
+    return SCOPE_LABELS.get(scope, scope.replace("_", " ").strip().capitalize() or "Lingkup")
+
+
+def _evidence_label(evidence):
+    if not isinstance(evidence, dict):
+        return ""
+    source = str(evidence.get("source") or "announcement").casefold()
+    if source == "guide":
+        page = evidence.get("page")
+        return "Panduan" + (f" hal. {page}" if page not in (None, "") else "")
+    if source == "poster":
+        return "Poster"
+    return "Pengumuman"
+
+
+def _eligibility_section(item, facts):
+    rules = []
+    seen = set()
+
+    def add(scope, target, rule, order=None, evidence=None):
+        scope = str(scope or "program").casefold()
+        target = _clean(target).strip() if target not in (None, "") else None
+        rule = str(rule or "").casefold()
+        if rule not in {
+            "required",
+            "preferred",
+            "all",
+            "excluded",
+            "unspecified",
+            "unknown",
+            "mentioned",
+        }:
+            rule = "unknown"
+        key = (scope, _norm(target), rule)
+        if key in seen:
+            return
+        seen.add(key)
+        rules.append(
+            {
+                "scope": scope,
+                "target": target,
+                "rule": rule,
+                "order": order,
+                "evidence": evidence if isinstance(evidence, dict) else None,
+            }
+        )
+
+    for rule in item.get("eligibilityRules") or []:
+        if isinstance(rule, dict):
+            add(
+                rule.get("scope"),
+                rule.get("target"),
+                rule.get("rule"),
+                rule.get("order"),
+                rule.get("evidence"),
+            )
+    for program in item.get("requiredPrograms") or []:
+        add("program", program, "required")
+    for program in item.get("preferredPrograms") or []:
+        add("program", program, "preferred")
+    for program in item.get("excludedPrograms") or []:
+        add("program", program, "excluded")
+    if item.get("allPrograms"):
+        add("program", None, "all")
+    for program in item.get("mentionedPrograms") or []:
+        add("program", program, "mentioned")
+    for program in item.get("programs") or []:
+        add("program", program, "mentioned")
+    decisive = {"required", "preferred", "all", "excluded", "unspecified", "unknown"}
+    if not any(rule["rule"] in decisive for rule in rules):
+        add("program", None, "unspecified")
+
+    groups = {key: [] for key in GROUP_ORDER}
+    mentioned = []
+    for rule in rules:
+        if rule["rule"] == "mentioned":
+            if rule["target"]:
+                mentioned.append(rule["target"])
+        elif rule["rule"] in groups:
+            groups[rule["rule"]].append(rule)
+    named = {
+        _norm(rule["target"])
+        for rule in rules
+        if rule["rule"] in ("required", "preferred", "excluded") and rule["target"]
+    }
+    mentioned = [p for p in dict.fromkeys(mentioned) if _norm(p) not in named]
+    if item.get("allPrograms") or any(
+        rule["rule"] == "all" and rule["scope"] == "program" and not rule["target"]
+        for rule in rules
+    ):
+        mentioned = []
+
+    parts = []
+    for rule_key in GROUP_ORDER:
+        group = groups[rule_key]
+        if not group:
+            continue
+        rows = []
+        evidence_rows = []
+        for rule in group:
+            scope = rule["scope"]
+            target = rule["target"]
+            label = _scope_label(scope)
+            if rule_key == "all":
+                if scope == "program" and not target:
+                    text = "Terbuka untuk semua prodi"
+                elif scope == "program" and target:
+                    text = f"Prodi {target} terbuka"
+                elif scope == "cluster" and target:
+                    text = f"Klaster {target} terbuka untuk semua prodi"
+                else:
+                    text = f"{label} {target or ''} terbuka".strip()
+                rows.append(f"<li><span>{_e(text)}</span></li>")
+            elif rule_key in ("unspecified", "unknown"):
+                phrase = (
+                    "belum disebut"
+                    if rule_key == "unspecified"
+                    else "belum dapat dipastikan"
+                )
+                text = f"{label} {target}: {phrase}" if target else f"{label} {phrase}"
+                rows.append(f"<li><span>{_e(text)}</span></li>")
+            else:
+                if target:
+                    rank = ""
+                    if rule_key == "preferred" and rule.get("order") not in (None, ""):
+                        rank = f'<span class="rank">Prioritas {_e(rule["order"])}</span>'
+                    rows.append(
+                        f'<li><span class="scope">{_e(label)}</span>'
+                        f"<strong>{_e(target)}</strong>{rank}</li>"
+                    )
+                else:
+                    rows.append(
+                        f'<li><span class="scope">{_e(label)}</span>'
+                        f"<strong>{_e(GROUP_LABELS[rule_key])}</strong></li>"
+                    )
+            evidence = rule.get("evidence")
+            if isinstance(evidence, dict):
+                quote = _clean(evidence.get("quote")).strip()
+                if quote:
+                    evidence_rows.append((quote, _evidence_label(evidence)))
+        evidence_seen = set()
+        evidence_items = []
+        for quote, source in evidence_rows:
+            key = _norm(quote)
+            if key in evidence_seen:
+                continue
+            evidence_seen.add(key)
+            evidence_items.append(
+                f'<li><p class="quote">“{_e(quote)}”</p><small>{_e(source)}</small></li>'
+            )
+        evidence_html = ""
+        if evidence_items:
+            evidence_html = (
+                f'<details class="evidence"><summary>Bukti ({len(evidence_items)})</summary>'
+                f'<ul>{"".join(evidence_items)}</ul></details>'
+            )
+        parts.append(
+            f'<div class="elig-group elig-{rule_key}"><h3>{_e(GROUP_LABELS[rule_key])}</h3>'
+            f'<ul class="elig-list">{"".join(rows)}</ul>{evidence_html}</div>'
+        )
+    if mentioned:
+        parts.append(
+            '<p class="elig-mentioned">Disebut (bukan syarat): '
+            + _e(", ".join(_clean(m) for m in mentioned))
+            + "</p>"
+        )
+    prodi_facts = facts.get("Prodi") or []
+    if prodi_facts:
+        evidence_quotes = {
+            _norm(str(rule.get("evidence", {}).get("quote") or ""))
+            for rule in rules
+            if isinstance(rule.get("evidence"), dict)
+        }
+        remaining = [f for f in prodi_facts if _norm(f["text"]) not in evidence_quotes]
+        if remaining:
+            parts.append(
+                '<div class="elig-notes"><h3>Catatan prodi dari sumber</h3>'
+                + _fact_list(remaining)
+                + "</div>"
+            )
+    body = "".join(parts) or '<p class="empty">Belum disebut.</p>'
+    return _section("prodi", "Kelayakan prodi", body)
+
+
+def _berkas_section(facts):
+    berkas = facts.get("Berkas") or []
+    biaya = facts.get("Biaya") or []
+    berkas_html = (
+        _fact_list(berkas) if berkas else '<p class="empty">Belum tercantum.</p>'
+    )
+    biaya_html = (
+        _fact_list(biaya)
+        if biaya
+        else '<p class="empty">Belum tercantum; bukan berarti gratis.</p>'
+    )
+    body = (
+        f'<div class="fact-group"><h3>Berkas</h3>{berkas_html}</div>'
+        f'<div class="fact-group" id="biaya"><h3>Biaya</h3>{biaya_html}</div>'
+    )
+    return _section("berkas", "Berkas dan biaya", body)
+
+
+def _divisi_section(item, facts):
+    roles = [_clean(r) for r in (item.get("roles") or []) if r]
+    divisi_facts = facts.get("Divisi") or []
+    parts = []
+    if roles:
+        parts.append(
+            '<ul class="tags">'
+            + "".join(f"<li>{_e(role)}</li>" for role in roles)
+            + "</ul>"
+        )
+    if divisi_facts:
+        parts.append(_fact_list(divisi_facts))
+    return _section("divisi", "Divisi", "".join(parts))
+
+
+def _program_section(item, facts):
+    plan_facts = facts.get("Program kerja") or []
+    plans = []
+    for plan in item.get("programPlans") or []:
+        cleaned = _clean(plan).strip()
+        if cleaned and _meaningful_fact_text("Program kerja", cleaned):
+            plans.append(cleaned)
+    if not plan_facts and not plans:
+        return ""
+    if plan_facts:
+        body = _fact_list(plan_facts)
+    else:
+        body = (
+            '<ul class="fact-list">'
+            + "".join(f"<li><p>{_e(plan)}</p></li>" for plan in plans)
+            + "</ul>"
+        )
+    return _section("program", "Program kerja", body)
+
+
+def _history(item, ctx):
+    groups = ctx.get("groups") or {}
+    latest = item.get("latestId") or item.get("id")
+    group = groups.get(latest, []) if isinstance(groups, dict) else []
+    href_fn = ctx.get("href")
+    rows = []
+    for version in group:
+        if not isinstance(version, dict):
+            continue
+        version_id = version.get("id")
+        if not version_id or version_id == item.get("id"):
+            continue
+        if callable(href_fn):
+            try:
+                url = href_fn(version)
+            except Exception:
+                url = f"/oprec/{version_id}/"
+        else:
+            url = f"/oprec/{version_id}/"
+        date_text = (
+            _day(version.get("publishedAt"), ctx)
+            if version.get("publishedAt")
+            else "Tanggal belum tercatat"
+        )
+        kind = _clean(version.get("kindLabel"))
+        label = date_text + (f" · {kind}" if kind else "")
+        rows.append(
+            f'<li><a href="{_e(url)}"><span>{_e(label)}</span>'
+            "<span>Lihat versi →</span></a></li>"
+        )
+    if not rows:
+        return ""
+    return (
+        f'<details class="history"><summary>Riwayat unggahan ({len(rows)})</summary>'
+        f'<ul>{"".join(rows)}</ul></details>'
+    )
+
+
+def _sources_section(item, ctx, facts):
+    links = []
+    seen = set()
+
+    def add_source(url, label):
+        safe = _safe_https(url)
+        if not safe or safe in seen:
+            return
+        seen.add(safe)
+        host = _host(safe)
+        links.append(
+            f'<li><a href="{_e(safe)}" target="_blank" rel="noopener noreferrer nofollow">'
+            f'<span>{_e(label)}</span><span class="source-host">{_e(host)}</span> ↗</a></li>'
+        )
+
+    add_source(item.get("sourceUrl"), "Pengumuman asli")
+    add_source(item.get("guideUrl"), "Panduan asli")
+    add_source(item.get("applyUrl"), "Formulir pendaftaran")
+    number = 1
+    for url in item.get("links") or []:
+        safe = _safe_https(url)
+        if not safe or safe in seen:
+            continue
+        add_source(safe, f"Tautan pendukung {number}")
+        number += 1
+    links_html = (
+        '<ul class="source-list">' + "".join(links) + "</ul>"
+        if links
+        else '<p class="empty">Tautan sumber belum tersedia.</p>'
+    )
+    provenance_rows = []
+    for topic_facts in facts.values():
+        for fact in topic_facts:
+            source = " · ".join(fact.get("sources") or [])
+            if not source:
+                continue
+            provenance_rows.append(
+                f'<li><p>{_e(fact["text"])}</p>'
+                f'<small class="fact-source">{_e(source)}</small></li>'
+            )
+    provenance = (
+        f'<details class="fact-provenance"><summary>Rincian sumber fakta '
+        f"({len(provenance_rows)})</summary>"
+        f'<ul class="fact-list">{"".join(provenance_rows)}</ul></details>'
+        if provenance_rows
+        else ""
+    )
+    method = ""
+    if item.get("guideFacts"):
+        method = METHOD_LABELS.get(
+            str(item.get("guideMethod") or "").casefold(), ""
+        )
+    note = "Data diekstrak otomatis dari sumber publik"
+    if method:
+        note += f" (metode: {method})"
+    note += ". Periksa sumber asli sebelum mendaftar."
+    auto = f'<p class="auto">{_e(note)}</p>'
+    history = _history(item, ctx)
+    return _section(
+        "sumber",
+        "Sumber",
+        '<span id="panduan" class="anchor-target" aria-hidden="true"></span>'
+        + links_html
+        + provenance
+        + auto
+        + history,
+    )
+
+
+def detail(item, ctx):
+    if not isinstance(item, dict):
+        item = {}
+    ctx = ctx or {}
+    state = _state(item, ctx)
+    if state["active"] and callable(ctx.get("create_ics")):
+        ctx["create_ics"](item)
+    facts = _facts(item)
+    has_divisi = bool(
+        [r for r in (item.get("roles") or []) if r] or facts.get("Divisi")
+    )
+    has_program = bool(
+        facts.get("Program kerja")
+        or [
+            p
+            for p in (item.get("programPlans") or [])
+            if _meaningful_fact_text("Program kerja", p)
+        ]
+    )
+    switch_html = _switch(has_divisi, has_program)
+    overview = _overview(item, state, ctx, switch_html, facts)
+    timeline = _timeline_section(item, state, ctx, facts)
+    syarat_facts = facts.get("Syarat") or []
+    other_facts = facts.get("Lainnya") or []
+    syarat_parts = []
+    if syarat_facts:
+        syarat_parts.append(_fact_list(syarat_facts))
+    if other_facts:
+        syarat_parts.append(
+            '<div class="fact-group"><h3>Catatan lain</h3>'
+            + _fact_list(other_facts)
+            + "</div>"
+        )
+    syarat_body = (
+        "".join(syarat_parts)
+        if syarat_parts
+        else '<p class="empty">Syarat khusus belum tercantum.</p>'
+    )
+    syarat = _section("syarat", "Syarat", syarat_body)
+    berkas = _berkas_section(facts)
+    prodi = _eligibility_section(item, facts)
+    divisi = _divisi_section(item, facts) if has_divisi else ""
+    program = _program_section(item, facts)
+    body = _clean(item.get("body")).strip()
+    asli_body = (
+        f'<div class="original">{_e(body)}</div>'
+        if body
+        else '<p class="empty">Teks pengumuman belum tersedia.</p>'
+    )
+    asli = _section("asli", "Pengumuman asli", asli_body)
+    sumber = _sources_section(item, ctx, facts)
+    until = state["deadlineAt"] or (
+        state["deadline"] + "T23:59:59+07:00" if state["deadline"] else ""
+    )
+    article = (
+        f'<article class="paper profile" data-team="{_e(item.get("id"))}" '
+        f'data-start-date="{_e(state["starts"])}" data-until="{_e(until)}">'
+        + overview
+        + prodi
+        + timeline
+        + syarat
+        + berkas
+        + divisi
+        + program
+        + asli
+        + sumber
+        + "</article>"
+    )
+    return '<a class="back" href="/">← Semua tim</a>' + article
