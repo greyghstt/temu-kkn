@@ -1,5 +1,4 @@
-/* Atlas infographic: interactive 38-province map, weekly two-series trend,
-   cluster x region heatmap, and paginated searchable history.
+/* Atlas infographic: location map, academic needs, periods and recruitment status.
    Uses site.js shared helpers/globals and replaces draw() for the atlas view. */
 (function () {
   if (typeof draw !== "function") return;
@@ -36,27 +35,13 @@
     if (!Number.isFinite(t)) return "";
     return new Date(t + WIB_OFFSET).toISOString().slice(11, 16);
   };
-  const addDays = (iso, n) => {
-    const d = new Date(iso + "T00:00:00Z");
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
-  };
-  const weekStart = (iso) => {
-    const d = new Date(iso + "T00:00:00Z");
-    const offset = (d.getUTCDay() + 6) % 7;
-    d.setUTCDate(d.getUTCDate() - offset);
-    return d.toISOString().slice(0, 10);
-  };
   const fmtIso = (iso, opts) =>
     new Intl.DateTimeFormat(
       "id-ID",
       Object.assign({ timeZone: "UTC" }, opts),
     ).format(new Date(iso + "T00:00:00Z"));
-  const shortDate = (iso) => fmtIso(iso, { day: "numeric", month: "short" });
   const longDate = (iso) =>
     fmtIso(iso, { day: "numeric", month: "short", year: "numeric" });
-  const weekRange = (start) =>
-    longDate(start) + " – " + longDate(addDays(start, 6));
   const dateValue = (value) => {
     const iso = wibDate(value) || String(value || "").slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? longDate(iso) : "—";
@@ -67,12 +52,7 @@
     const time = wibTime(value);
     return longDate(iso) + (time ? " · " + time + " WIB" : "");
   };
-  const bubbleRadius = (n) => Math.min(26, 4 + 3 * Math.sqrt(n));
-  const levelOf = (count, max) => {
-    if (!count) return 0;
-    if (max <= 1) return 4;
-    return Math.min(4, Math.max(1, Math.ceil((count / max) * 4)));
-  };
+  const bubbleRadius = (n) => Math.min(26, 5 * Math.sqrt(n));
   const statusOrder = { open: 0, future: 1, unknown: 2, closed: 3 };
   const sortTeams = (list) =>
     list.slice().sort((a, b) => {
@@ -104,11 +84,10 @@
     if (!metrics) return;
     metrics.replaceChildren();
     const values = [
-      ["Tim unik", rows.length],
-      ["Unggahan", rows.reduce((n, i) => n + (i.repeatCount || 0), 0)],
-      ["Provinsi terisi", countBy(rows, (i) => i.province).length],
-      ["Tim dengan panduan", rows.filter((i) => i.guideUrl).length],
-      ["Tim dengan kutipan", rows.filter((i) => i.guideAnalyzed).length],
+      ["Tim terdata", rows.length],
+      ["Rekrutmen dibuka", rows.filter(i => i.status === "open").length],
+      ["Provinsi terwakili", countBy(rows, i => i.province).length],
+      ["Tenggat diketahui", rows.filter(i => i.deadline).length],
     ];
     for (const [label, n] of values) {
       const el = node("div");
@@ -125,62 +104,15 @@
         "Tidak ada tim pada filter ini. Longgarkan periode, status, atau provinsi.";
       return;
     }
-    const ids = new Set(rows.map((i) => i.id));
-    const dates = history
-      .filter((h) => h && ids.has(h.latestId) && wibDate(h.publishedAt))
-      .map((h) => wibDate(h.publishedAt))
-      .sort();
-    const period = dates.length
-      ? dates[0] === dates[dates.length - 1]
-        ? longDate(dates[0])
-        : longDate(dates[0]) + " – " + longDate(dates[dates.length - 1])
-      : "belum tersedia";
-    const mapped = rows.filter((i) => i.province).length;
-    const unmapped = rows.length - mapped;
-    const unknown = rows.filter((i) => i.status === "unknown").length;
-    const filled = countBy(rows, (i) => i.province).length;
-    el.textContent =
-      "Periode pengamatan unggahan: " +
-      period +
-      " (WIB) · " +
-      filled +
-      " dari 38 provinsi terisi · " +
-      mapped +
-      " tim terpetakan, " +
-      unmapped +
-      " belum terpetakan · " +
-      unknown +
-      " tim berstatus Cek jadwal.";
+    const mapped = rows.filter(i => i.province).length;
+    el.textContent = mapped + " tim memiliki provinsi yang teridentifikasi. " +
+      (rows.length - mapped) + " belum terpetakan. Data berdasarkan pengumuman yang terarsip, bukan daftar resmi seluruh unit UGM.";
   }
 
   function renderLegend(totals, maxCount, selected) {
     const legend = $("#legend");
     if (!legend) return;
     legend.replaceChildren();
-    const ranges = new Map();
-    for (let c = 0; c <= maxCount; c++) {
-      const lv = levelOf(c, maxCount);
-      if (!ranges.has(lv)) ranges.set(lv, [c, c]);
-      else ranges.get(lv)[1] = c;
-    }
-    const scale = node("div", "legendBlock");
-    scale.setAttribute("role", "group");
-    scale.setAttribute("aria-label", "Legenda warna jumlah tim unik");
-    scale.append(node("span", "legendTitle", "Tim unik"));
-    const swatches = node("span", "legendScale");
-    for (const [lv, [lo, hi]] of [...ranges.entries()].sort(
-      (a, b) => a[0] - b[0],
-    )) {
-      const item = node("span", "legendItem");
-      const sw = node("span", "legendSwatch lvl-" + lv);
-      sw.setAttribute("aria-hidden", "true");
-      const textLabel = lo === hi ? String(lo) : lo + "–" + hi;
-      item.append(sw, node("span", "", textLabel));
-      swatches.append(item);
-    }
-    scale.append(swatches);
-    legend.append(scale);
-
     const bubbles = node("div", "legendBlock");
     bubbles.setAttribute("role", "group");
     bubbles.setAttribute("aria-label", "Legenda ukuran lingkaran jumlah tim unik");
@@ -207,7 +139,7 @@
         " · " +
         (totals.get(selected) || 0) +
         " tim unik"
-      : "Warna dan luas lingkaran menunjukkan jumlah tim unik per provinsi.";
+      : "Ukuran lingkaran menunjukkan jumlah tim per provinsi.";
     legend.append(readout);
   }
 
@@ -237,12 +169,11 @@
       return;
     }
     const count = totals.get(selected) || 0;
-    const posts = postCounts.get(selected) || 0;
     panel.append(node("h2", "", selected));
     const stats = node("div", "panelStats");
     stats.append(
       node("span", "", count + " tim unik"),
-      node("span", "", posts + " unggahan"),
+      node("span", "", rows.filter(i => i.status === "open").length + " dibuka"),
     );
     panel.append(stats);
     if (selected === MISSING) {
@@ -255,8 +186,7 @@
       );
     } else {
       const scoped = rows.filter((i) => (i.province || MISSING) === selected);
-      const opened = scoped.filter((i) => i.status === "open").length;
-      const deadlines = scoped
+      const deadlines = scoped.filter(i => i.status === "open")
         .map((i) => i.deadline)
         .filter(Boolean)
         .sort();
@@ -264,8 +194,7 @@
         node(
           "p",
           "panelNote",
-          opened +
-            " dibuka · tenggat terdekat " +
+          "Tenggat aktif terdekat: " +
             (deadlines.length ? dateValue(deadlines[0]) : "belum tercantum"),
         ),
       );
@@ -323,16 +252,14 @@
         name +
         ": " +
         (totals.get(name) || 0) +
-        " tim unik, " +
-        (postCounts.get(name) || 0) +
-        " unggahan";
+        " tim terdata";
       const readout = () => $("#legendReadout");
       const restore = () => {
         const r = readout();
         if (!r) return;
         r.textContent = v.province
           ? v.province + " · " + (totals.get(v.province) || 0) + " tim unik"
-          : "Warna dan luas lingkaran menunjukkan jumlah tim unik per provinsi.";
+          : "Ukuran lingkaran menunjukkan jumlah tim per provinsi.";
       };
       for (const g of shapes) {
         const name = g.name;
@@ -340,8 +267,7 @@
         const p = makeSvg("path", {
           d: g.d,
           class:
-            "prov lvl-" +
-            levelOf(count, maxCount) +
+            "prov lvl-0" +
             (name === v.province ? " picked" : ""),
           "data-name": name,
           tabindex: "0",
@@ -424,7 +350,7 @@
       );
       return;
     }
-    for (const [name, count] of regionCounts) {
+    for (const [name, count] of regionCounts.slice().sort((a,b) => (a[0] === MISSING) - (b[0] === MISSING))) {
       const b = btn("", () =>
         selectProvince(v.province === name ? "" : name),
       );
@@ -436,429 +362,112 @@
         name +
           ": " +
           count +
-          " tim unik" +
-          (postCounts.get(name)
-            ? ", " + postCounts.get(name) + " unggahan"
-            : ""),
+          " tim terdata",
       );
       b.append(node("span", "rankName", name), node("b", "", String(count)));
       ranking.append(b);
     }
   }
 
-  function renderTrend(rows, history) {
-    const section = node("section", "atlasStory trendStory");
-    section.setAttribute("aria-labelledby", "atlasTrendTitle");
+  function scopeLink(v, tabValue, extra = {}) {
+    const q = new URLSearchParams({status: tabValue || "all"});
+    if (v.period) q.set("period", String(v.period));
+    if (v.province) q.set("province", v.province);
+    for (const [k, x] of Object.entries(extra)) q.set(k, String(x));
+    return "/?" + q.toString();
+  }
+  function story(title, note) {
+    const section = node("section", "atlasStory");
     const head = node("div", "storyHead");
-    const titleWrap = node("div");
-    const title = node("h2", "", "Tren mingguan publikasi");
-    title.id = "atlasTrendTitle";
-    titleWrap.append(
-      title,
-      node(
-        "p",
-        "storyNote",
-        "Dua seri dalam WIB: semua unggahan dan kemunculan pertama tiap tim. Minggu kosong di dalam rentang bernilai 0; minggu di luar rentang tidak ditampilkan.",
-      ),
-    );
-    const legend = node("div", "trendLegend");
-    const keyAll = node("span", "trendKey");
-    keyAll.append(node("i", "trendLineKey all"), node("span", "", "Semua unggahan"));
-    const keyFirst = node("span", "trendKey");
-    keyFirst.append(
-      node("i", "trendLineKey first"),
-      node("span", "", "Tim pertama muncul"),
-    );
-    legend.append(keyAll, keyFirst);
-    head.append(titleWrap, legend);
+    head.append(node("h2", "", title), node("p", "storyNote", note));
     section.append(head);
-
-    const ids = new Set(rows.map((i) => i.id));
-    const scoped = history.filter(
-      (h) => h && ids.has(h.latestId) && wibDate(h.publishedAt),
-    );
-    if (!scoped.length) {
-      section.append(
-        node(
-          "p",
-          "storyEmpty",
-          "Belum ada riwayat publikasi untuk pilihan ini.",
-        ),
-      );
+    return section;
+  }
+  function bars(title, note, rows, hrefFor, tone) {
+    const section = story(title, note);
+    if (!rows.length) {
+      section.append(node("p", "storyEmpty", "Belum ada data pada pilihan ini."));
       return section;
     }
-    const dates = scoped.map((h) => wibDate(h.publishedAt)).sort();
-    const weeks = [];
-    for (
-      let w = weekStart(dates[0]);
-      w <= weekStart(dates[dates.length - 1]);
-      w = addDays(w, 7)
-    )
-      weeks.push(w);
-    const allMap = new Map();
-    for (const h of scoped) {
-      const w = weekStart(wibDate(h.publishedAt));
-      allMap.set(w, (allMap.get(w) || 0) + 1);
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    const list = node("ul", "atlasBars");
+    for (const [label, value] of rows) {
+      const row = node("li", "atlasBar");
+      const head = node("div", "atlasBarHead");
+      const href = hrefFor ? hrefFor(label) : null;
+      head.append(href ? link(label, href) : node("span", "", label), node("strong", "", String(value)));
+      const bar = node("meter", "atlasMeter " + (tone || ""));
+      bar.min = 0; bar.max = max; bar.value = value;
+      bar.setAttribute("aria-label", label + ": " + value + " tim");
+      row.append(head, bar); list.append(row);
     }
-    const earliest = new Map();
-    for (const h of scoped) {
-      const t = Date.parse(h.publishedAt);
-      const prev = earliest.get(h.latestId);
-      if (!prev || t < prev.t)
-        earliest.set(h.latestId, {
-          t,
-          w: weekStart(wibDate(h.publishedAt)),
-        });
-    }
-    const firstMap = new Map();
-    for (const { w } of earliest.values())
-      firstMap.set(w, (firstMap.get(w) || 0) + 1);
-    const maxVal = Math.max(
-      1,
-      ...weeks.map((w) =>
-        Math.max(allMap.get(w) || 0, firstMap.get(w) || 0),
-      ),
-    );
-    const yStep = Math.max(1, Math.ceil(maxVal / 4));
-    const yTop = yStep * 4;
-    const W = 720,
-      H = 250,
-      L = 42,
-      R = 18,
-      T = 18,
-      B = 42;
-    const plotW = W - L - R,
-      plotH = H - T - B;
-    const xAt = (i) =>
-      weeks.length === 1 ? L + plotW / 2 : L + (i / (weeks.length - 1)) * plotW;
-    const yAt = (val) => T + plotH - (val / yTop) * plotH;
-    const chart = makeSvg("svg", {
-      viewBox: "0 0 " + W + " " + H,
-      class: "trendChart",
-      role: "img",
-      "aria-label":
-        "Grafik garis mingguan " +
-        weeks.length +
-        " minggu: " +
-        scoped.length +
-        " unggahan dan " +
-        earliest.size +
-        " kemunculan pertama tim.",
-    });
-    const desc = makeSvg("desc", {});
-    desc.textContent =
-      "Sumbu mendatar minggu publikasi WIB; sumbu tegak jumlah. Dua garis: semua unggahan dan tim pertama muncul.";
-    chart.append(desc);
-    for (let t = 0; t <= 4; t++) {
-      const val = t * yStep;
-      const y = yAt(val);
-      chart.append(
-        makeSvg("line", {
-          x1: L,
-          x2: L + plotW,
-          y1: y,
-          y2: y,
-          class: "gridLine",
-        }),
-      );
-      const yLabel = makeSvg("text", {
-        x: L - 8,
-        y: y + 4,
-        "text-anchor": "end",
-        class: "axisLabel",
-      });
-      yLabel.textContent = String(val);
-      chart.append(yLabel);
-    }
-    chart.append(
-      makeSvg("line", {
-        x1: L,
-        x2: L,
-        y1: T,
-        y2: T + plotH,
-        class: "axisLine",
-      }),
-      makeSvg("line", {
-        x1: L,
-        x2: L + plotW,
-        y1: T + plotH,
-        y2: T + plotH,
-        class: "axisLine",
-      }),
-    );
-    const yTitle = makeSvg("text", {
-      x: 8,
-      y: 12,
-      class: "axisTitle",
-    });
-    yTitle.textContent = "Jumlah";
-    chart.append(yTitle);
-    const xTitle = makeSvg("text", {
-      x: L + plotW,
-      y: H - 6,
-      "text-anchor": "end",
-      class: "axisTitle",
-    });
-    xTitle.textContent = "Minggu publikasi (WIB)";
-    chart.append(xTitle);
-    const labelStep = Math.max(1, Math.ceil(weeks.length / 6));
-    weeks.forEach((w, i) => {
-      if (i !== 0 && i !== weeks.length - 1 && i % labelStep !== 0) return;
-      const xLabel = makeSvg("text", {
-        x: xAt(i),
-        y: T + plotH + 18,
-        "text-anchor": "middle",
-        class: "axisLabel",
-      });
-      xLabel.textContent = shortDate(w);
-      chart.append(xLabel);
-    });
-    const series = [
-      { key: "all", map: allMap, cls: "all", label: "unggahan" },
-      { key: "first", map: firstMap, cls: "first", label: "tim pertama muncul" },
-    ];
-    for (const s of series) {
-      const pts = weeks.map((w, i) => [
-        xAt(i),
-        yAt(s.map.get(w) || 0),
-      ]);
-      if (pts.length > 1) {
-        const line = makeSvg("polyline", {
-          points: pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
-          class: "trendLine " + s.cls,
-        });
-        chart.append(line);
-      }
-      weeks.forEach((w, i) => {
-        const val = s.map.get(w) || 0;
-        const dot = makeSvg("circle", {
-          cx: xAt(i),
-          cy: yAt(val),
-          r: 3.6,
-          class: "trendPoint " + s.cls,
-        });
-        const tip = makeSvg("title", {});
-        tip.textContent =
-          weekRange(w) + " · " + val + " " + s.label;
-        dot.append(tip);
-        chart.append(dot);
-      });
-    }
-    section.append(chart);
-    const details = node("details", "trendData");
-    details.append(node("summary", "", "Lihat angka per minggu"));
-    const ul = node("ul", "trendList");
-    for (const w of weeks) {
-      const li = node("li");
-      li.append(
-        node("span", "", weekRange(w)),
-        node(
-          "b",
-          "",
-          (allMap.get(w) || 0) +
-            " unggahan · " +
-            (firstMap.get(w) || 0) +
-            " tim pertama",
-        ),
-      );
-      ul.append(li);
-    }
-    details.append(ul);
-    section.append(details);
-    section.append(
-      node(
-        "p",
-        "storyNote",
-        scoped.length +
-          " unggahan untuk " +
-          rows.length +
-          " tim pada filter ini; " +
-          weeks.length +
-          " minggu teramati.",
-      ),
-    );
+    section.append(list);
     return section;
   }
-
-  function renderMatrix(rows, v, currentTab) {
-    const section = node("section", "atlasStory matrixStory");
-    section.setAttribute("aria-labelledby", "atlasMatrixTitle");
-    const head = node("div", "storyHead");
-    const titleWrap = node("div");
-    const title = node("h2", "", "Wilayah × klaster");
-    title.id = "atlasMatrixTitle";
-    titleWrap.append(
-      title,
-      node(
-        "p",
-        "storyNote",
-        "Jumlah tim unik per wilayah dan klaster. Pilih angka untuk membuka direktori terfilter.",
-      ),
-    );
-    head.append(titleWrap);
-    section.append(head);
-    const matrixRows = rows.filter(
-      (i) =>
-        i &&
-        i.region &&
-        Array.isArray(i.clusters) &&
-        i.clusters.some((c) => c),
-    );
-    const excluded = rows.length - matrixRows.length;
-    const coverage =
-      matrixRows.length +
-      " dari " +
-      rows.length +
-      " tim memiliki wilayah dan klaster" +
-      (excluded
-        ? " · " +
-          excluded +
-          " tim tanpa wilayah/klaster tidak termasuk matriks"
-        : "");
-    if (!matrixRows.length) {
-      section.append(
-        node(
-          "p",
-          "storyEmpty",
-          "Belum ada tim dengan wilayah dan klaster pada pilihan ini. " +
-            coverage +
-            ".",
-        ),
-      );
-    } else {
-      const regionList = countBy(matrixRows, (i) => i.region).map(
-        ([name]) => name,
-      );
-      const clusterList = countBy(matrixRows, (i) => i.clusters).map(
-        ([name]) => name,
-      );
-      const cellCounts = new Map();
-      const rowTotals = new Map();
-      const colTotals = new Map();
-      let maxCell = 0;
-      for (const i of matrixRows) {
-        rowTotals.set(i.region, (rowTotals.get(i.region) || 0) + 1);
-        const seen = new Set();
-        for (const c of i.clusters) {
-          if (!c || seen.has(c)) continue;
-          seen.add(c);
-          const k = i.region + "\u0000" + c;
-          const next = (cellCounts.get(k) || 0) + 1;
-          cellCounts.set(k, next);
-          colTotals.set(c, (colTotals.get(c) || 0) + 1);
-          if (next > maxCell) maxCell = next;
-        }
-      }
-      const homeUrl = (region, cluster) => {
-        const q = new URLSearchParams();
-        q.set("status", currentTab || "all");
-        if (v.period) q.set("period", String(v.period));
-        if (v.province) q.set("province", String(v.province));
-        q.set("region", region);
-        q.set("cluster", cluster);
-        return "/?" + q.toString();
-      };
-      const wrap = node("div", "matrixWrap");
-      wrap.tabIndex = 0;
-      wrap.setAttribute("role", "region");
-      wrap.setAttribute("aria-label", "Matriks wilayah dan klaster");
-      const table = node("table", "matrix heatmap");
-      table.append(node("caption", "", coverage));
-      const thead = node("thead");
-      const headRow = node("tr");
-      const corner = node("th", "", "Wilayah");
-      corner.setAttribute("scope", "col");
-      headRow.append(corner);
-      for (const c of clusterList) {
-        const th = node("th", "", c);
-        th.setAttribute("scope", "col");
-        headRow.append(th);
-      }
-      const totalHead = node("th", "", "Total");
-      totalHead.setAttribute("scope", "col");
-      headRow.append(totalHead);
-      thead.append(headRow);
-      table.append(thead);
-      const tbody = node("tbody");
-      for (const region of regionList) {
-        const tr = node("tr");
-        const th = node("th", "", region);
-        th.setAttribute("scope", "row");
-        tr.append(th);
-        for (const cluster of clusterList) {
-          const n = cellCounts.get(region + "\u0000" + cluster) || 0;
-          const td = node("td");
-          if (n) {
-            const a = link(
-              String(n),
-              homeUrl(region, cluster),
-              "matrixCell heat-" + levelOf(n, maxCell),
-            );
-            a.setAttribute(
-              "aria-label",
-              region + " × " + cluster + ": " + n + " tim unik",
-            );
-            td.append(a);
-          } else {
-            const span = node("span", "matrixCell isZero", "0");
-            span.setAttribute(
-              "aria-label",
-              region + " × " + cluster + ": 0 tim unik",
-            );
-            td.append(span);
-          }
-          tr.append(td);
-        }
-        tr.append(node("td", "matrixTotal", String(rowTotals.get(region) || 0)));
-        tbody.append(tr);
-      }
-      table.append(tbody);
-      const tfoot = node("tfoot");
-      const footRow = node("tr");
-      const footHead = node("th", "", "Total");
-      footHead.setAttribute("scope", "row");
-      footRow.append(footHead);
-      for (const c of clusterList)
-        footRow.append(node("td", "", String(colTotals.get(c) || 0)));
-      footRow.append(node("td", "", String(matrixRows.length)));
-      tfoot.append(footRow);
-      table.append(tfoot);
-      wrap.append(table);
-      section.append(wrap);
-      section.append(
-        node(
-          "p",
-          "storyNote matrixCoverage",
-          "Cakupan: " +
-            coverage +
-            ". Satu tim dapat masuk beberapa klaster; total dihitung dari ID unik.",
-        ),
-      );
+  function renderPeriods(all, v, currentTab) {
+    const box = $("#periodOverview"), unknown = $("#periodUnknown");
+    if (!box || !unknown) return;
+    box.replaceChildren();
+    const scoped = all.filter(i => (!v.province || (i.province || MISSING) === v.province) && (currentTab === "all" || i.status === currentTab));
+    for (const [period, months] of [["1","April–Mei"],["2","Juni–Agustus"],["3","Oktober–Desember"],["4","Desember–Februari"]]) {
+      const n = scoped.filter(i => String(i.period) === period).length;
+      const b = btn("", () => { set("period", v.period === period ? "" : period); render(); const again = $("#periodOverview [data-period='"+period+"']"); if (again) again.focus({preventScroll:true}); });
+      b.className = "periodBlock" + (v.period === period ? " active" : "");
+      b.dataset.period = period;
+      b.setAttribute("aria-pressed", v.period === period ? "true" : "false");
+      b.disabled = !Array.from($("#period").options).some(o => o.value === period);
+      b.append(node("span", "periodName", "Periode " + period), node("strong", "periodMonths", months), node("span","periodCount",n + " tim terdata"));
+      box.append(b);
     }
-    const regionCounts = countBy(rows, (i) => i.region).slice(0, 3);
-    if (regionCounts.length) {
-      const p = node("p", "topRegions");
-      p.append(node("span", "", "Pulau teratas: "));
-      regionCounts.forEach(([name, n], idx) => {
-        const q = new URLSearchParams({ status: currentTab || "all" });
-        if (v.period) q.set("period", String(v.period));
-        if (v.province) q.set("province", String(v.province));
-        q.set("region", name);
-        if (idx) p.append(node("span", "", " · "));
-        p.append(link(name + " (" + n + ")", "/?" + q.toString()));
-      });
-      section.append(p);
+    const n = scoped.filter(i => !i.period || !["1","2","3","4"].includes(String(i.period))).length;
+    unknown.textContent = n ? n + " tim belum memiliki periode yang teridentifikasi." : "";
+  }
+  function statusStory(counts, statuses, v, total) {
+    const section = story("Status rekrutmen", "Seluruh tim pada wilayah dan periode yang dipilih.");
+    const grid = node("div", "atlasStateGrid");
+    for (const [label, value] of counts) {
+      const key = statuses.find(s => s[0] === label)[1];
+      const a = link("", scopeLink(v, key));
+      a.className = "atlasStateTile atlasState-" + key;
+      const pct = total ? Math.round(value / total * 100) : 0;
+      const line = node("div", "atlasStateLine");
+      line.append(node("strong", "", String(value)), node("small", "", total ? pct + "%" : "—"));
+      a.append(node("span", "", label), line); grid.append(a);
     }
+    section.append(grid);
     return section;
   }
-
-  function renderBreakdown(rows, v, history, currentTab) {
+  function renderBreakdown(rows, v, currentTab, allItems) {
     const box = $("#breakdown");
     if (!box) return;
+    const preferred = countBy(rows, i => i.preferredPrograms || []).slice(0, 7);
+    const roles = countBy(rows, i => i.roles || []).slice(0, 7);
+    const clusters = countBy(rows, i => i.clusters || []);
+    const statuses = [["Dibuka","open"],["Segera buka","future"],["Ditutup","closed"],["Cek jadwal","unknown"]];
+    const base = allItems.filter(i => (!v.period || String(i.period) === String(v.period)) && (!v.province || (i.province || MISSING) === v.province));
+    const stateCounts = statuses.map(([label,key]) => [label, base.filter(i => i.status === key).length]);
     box.replaceChildren(
-      renderTrend(rows, history),
-      renderMatrix(rows, v, currentTab),
+      statusStory(stateCounts, statuses, v, base.length),
+      bars("Klaster tercantum", rows.filter(i => i.clusters?.length).length + " tim menyebut klaster. Satu tim dapat mencantumkan lebih dari satu klaster.", clusters, label => scopeLink(v,currentTab,{cluster:label})),
+      bars("Prodi diutamakan", rows.filter(i => i.preferredPrograms?.length).length + " tim menyebut prodi yang diutamakan. Bukan jumlah kursi atau syarat wajib.", preferred, null),
+      bars("Divisi tercantum", rows.filter(i => i.roles?.length).length + " tim menyebut divisi. Angka bukan jumlah lowongan yang masih tersedia.", roles, label => scopeLink(v,currentTab,{role:label}))
     );
+  }
+  function renderSchedule(rows, v, currentTab) {
+    const box = $("#scheduleStats");
+    if (!box) return;
+    const known = rows.filter(i => i.deadline).length;
+    const partial = rows.filter(i => !i.deadline && i.events?.length).length;
+    const missing = rows.length-known-partial;
+    const title = node("h2", "", "Kelengkapan jadwal pendaftaran");
+    title.id = "atlasScheduleTitle";
+    const grid = node("div","scheduleGroups");
+    for (const [n,label] of [[known,"Tenggat tercatat"],[partial,"Ada acara, tenggat belum pasti"],[missing,"Belum ada tanggal terstruktur"]]) {
+      const el = node("div","scheduleGroup");
+      el.append(node("strong","",String(n)),node("span","",label));grid.append(el);
+    }
+    const note = node("p","storyNote","Tanggal yang belum pasti tidak dianggap sebagai tenggat pendaftaran.");
+    box.replaceChildren(title,grid,note,link("Buka agenda →","/tenggat/"));
   }
 
   function populateKinds(rows, history) {
@@ -1038,7 +647,7 @@
       const name = i.province || MISSING;
       postCounts.set(name, (postCounts.get(name) || 0) + (i.repeatCount || 0));
     }
-    const maxCount = regionCounts.reduce((m, [, n]) => Math.max(m, n), 0);
+    const maxCount = regionCounts.reduce((m, [name, n]) => name === MISSING ? m : Math.max(m, n), 0);
 
     renderMetrics(rows);
     renderContext(rows, history);
@@ -1067,7 +676,9 @@
         "Lihat " + rows.length + " tim di direktori →";
     }
 
-    renderBreakdown(rows, v, history, currentTab);
+    renderPeriods(allItems, v, currentTab);
+    renderBreakdown(rows, v, currentTab, allItems);
+    renderSchedule(rows, v, currentTab);
 
     const filterKey = [currentTab, v.period || "", v.province || ""].join("|");
     if (filterKey !== lastFilterKey) {

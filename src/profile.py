@@ -320,13 +320,15 @@ def _due_text(item, state, ctx):
         if deadline:
             return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
         return "Tanggal tenggat belum tercatat"
-    if key == "verify":
-        if deadline:
-            return "Tenggat belum terverifikasi · " + _day(deadline, ctx)
-        return "Jadwal perlu diperiksa di pengumuman asli"
     if deadline:
         return "Tenggat belum terverifikasi · " + _day(deadline, ctx)
-    return "Jadwal belum jelas"
+    events = [ev for ev in item.get("events") or [] if isinstance(ev, dict)]
+    closes = [ev for ev in events if ev.get("kind") == "registration_close"]
+    if len({ev.get("date") for ev in closes if ev.get("date")}) > 1:
+        return "Ada beberapa tanggal tenggat berbeda; periksa pengumuman terbaru."
+    if events:
+        return "Sebagian jadwal tersedia; tenggat pendaftaran belum pasti."
+    return "Belum ada tanggal jadwal yang berhasil diidentifikasi."
 
 
 def _calendar_action(item, state):

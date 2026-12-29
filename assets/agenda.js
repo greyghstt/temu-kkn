@@ -188,7 +188,11 @@
     var exp = expiryMs(ev);
     return exp != null && exp <= now;
   }
+  function tentative(ev) {
+    return ev.scope === "team" && ["unknown","verify"].includes(ev.status) && ["registration_open","registration_close"].includes(ev.kind);
+  }
   function canCalendar(ev, now) {
+    if (tentative(ev)) return false;
     if (
       ev.scope === "team" &&
       ev.status === "closed" &&
@@ -212,6 +216,7 @@
     return SOURCE_LABELS[source] || "Pengumuman publik";
   }
   function eventStatus(ev, now) {
+    if (tentative(ev)) return "Tanggal perlu dikonfirmasi";
     if (
       ev.scope === "team" &&
       ev.status === "closed" &&
@@ -227,6 +232,7 @@
     return "Akan datang";
   }
   function closedLabel(ev, now) {
+    if (tentative(ev)) return "Perlu konfirmasi";
     if (
       ev.scope === "team" &&
       ev.status === "closed" &&

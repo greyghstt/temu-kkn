@@ -367,6 +367,11 @@ def _event_time_text(ev):
     return ""
 
 
+def _tentative(ev):
+    return (ev.get("scope") == "team" and ev.get("status") in ("unknown", "verify")
+            and ev.get("kind") in ("registration_open", "registration_close"))
+
+
 def _ics_for_event(ev, base, utc_stamp):
     lines = [
         "BEGIN:VCALENDAR",
@@ -377,6 +382,8 @@ def _ics_for_event(ev, base, utc_stamp):
         f"UID:urn:temu-kkn:event:{ev['id']}",
         f"DTSTAMP:{utc_stamp}",
     ]
+    if _tentative(ev):
+        lines.append("STATUS:TENTATIVE")
     end = ev.get("end") or ""
     at_dt = _parse_at(ev.get("at"))
     timed = bool(
@@ -410,6 +417,8 @@ def _ics_for_event(ev, base, utc_stamp):
             desc.append("Lokasi: " + place)
         status = STATUS_LABELS.get(ev.get("status"), "Cek jadwal")
         desc.append("Status tim: " + status)
+        if _tentative(ev):
+            desc.append("Tanggal belum terkonfirmasi; periksa sumber sebelum membuat rencana.")
         if ev.get("revised"):
             desc.append("Jadwal berubah / perpanjangan.")
         desc.append("Waktu: " + _event_time_text(ev))
@@ -524,7 +533,7 @@ def _event_html(ev, ctx):
     else:
         place = ", ".join(x for x in (ev["location"], ev["province"]) if x)
         status = STATUS_LABELS.get(ev["status"], "Cek jadwal")
-        meta = " · ".join(x for x in (status, place) if x)
+        meta = " · ".join(x for x in (("Tanggal perlu dikonfirmasi" if _tentative(ev) else status), place) if x)
         main = (
             f'<span class="eventTag">{e(label)}{badge}</span>'
             f'<a href="{e(ev["href"])}">{e(title)}</a>'
@@ -535,9 +544,10 @@ def _event_html(ev, ctx):
         actions = (
             f'<button type="button" class="eventDetail" data-event-id="{e(ev["id"])}" '
             f'aria-label="Lihat detail {e(label)} {e(title)}">Detail</button>'
-            f'<button type="button" class="ics" data-calendar aria-haspopup="dialog" '
-            f'aria-label="Tambah {e(label)} {e(title)} ke kalender">Kalender</button>'
-            f"{save_html}"
+            + ('' if _tentative(ev) else
+                f'<button type="button" class="ics" data-calendar aria-haspopup="dialog" '
+                f'aria-label="Tambah {e(label)} {e(title)} ke kalender">Kalender</button>')
+            + save_html
         )
     return (
         f'<div class="{classes}" {attr_html}>'
@@ -565,11 +575,13 @@ def render(ctx):
             when = _when_text(ev, day)
             if ev["scope"] != "campus" and (not ev["end"] or ev["end"] == ev["date"]):
                 when = day(ev["date"]) + (" · " + when if when else "")
+            action = ('<p>Tanggal perlu dikonfirmasi melalui pengumuman terbaru.</p>' if _tentative(ev) else
+                      f'<p><a href="{e(ev["ics"])}" download>Unduh acara (.ics)</a></p>')
             page("/tenggat/" + ev["id"] + "/", ev["title"],
                  f'<section class="paper about"><a class="back" href="/tenggat/">← Agenda</a><h1>{e(ev["title"])}</h1>'
                  f'<h2>{e(ev["label"])}</h2><p>{e(when)}</p>'
                  f'<p>{e(location)}</p><p>{link}</p>'
-                 f'<p><a href="{e(ev["ics"])}" download>Unduh acara (.ics)</a></p></section>', "event")
+                 f'{action}</section>', "event")
 
     by_day = {}
     for ev in events:

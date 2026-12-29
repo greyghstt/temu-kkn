@@ -2,7 +2,7 @@
 
 Direktori independen untuk mencari dan membandingkan tim KKN-PPM UGM 2027. [Situs](https://kkn.greyghst.my.id/) · [Atlas](https://kkn.greyghst.my.id/statistik/) · [Agenda](https://kkn.greyghst.my.id/tenggat/)
 
-Pilih program studi, cek perbedaan syarat wajib dan prioritas, lalu periksa sumber tim. Tenggat yang tidak pasti tetap ditandai. Catatan, pilihan dan progres ada di peramban pengguna. Kanal merupakan sumber pengumuman dan tidak mewakili seluruh kegiatan UGM.
+Pilih program studi, cek perbedaan syarat wajib dan prioritas, lalu periksa sumber tim. Tenggat yang tidak pasti tetap ditandai dan tidak diekspor sebagai tanggal kalender pasti. Atlas menampilkan sebaran tim, periode KKN resmi, status rekrutmen, klaster, prodi yang diutamakan, dan divisi yang tercantum; arsip pengumuman terpisah. Catatan, pilihan dan progres ada di peramban pengguna. Kanal merupakan sumber pengumuman dan tidak mewakili seluruh kegiatan UGM.
 
 ## Coba lokal
 
