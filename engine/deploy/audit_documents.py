@@ -112,6 +112,22 @@ def audit(check_hash=False):
                 if kind == "pdf"
                 else evidence.get(key, {})
             )
+            lc = rec.get("local_coverage")
+            if lc is not None:
+                pm = {n:t for n,t,_ in rows}
+                checked = sum(m != "review/unreadable" and bool(t.strip()) and t.strip() != "[tidak terbaca]" for _,t,m in rows)
+                lf=rec.get("local_facts")
+                try:
+                    valid_local = (isinstance(lc,dict) and lc.get("schema")==1 and lc.get("status")=="complete"
+                        and lc.get("source_hash")==source_hash(pm) and lc.get("pages_total")==len(rows)
+                        and lc.get("pages_checked")==checked and lc.get("pages_unreadable")==len(rows)-checked
+                        and isinstance(lf,list) and len(validate(dict(route=dict(model=MODEL,provider="routerplus"),facts=lf),pm))==len(lf))
+                except (TypeError,ValueError,KeyError,AttributeError): valid_local=False
+                if valid_local:
+                    counts[kind+"_local_complete"] += 1
+                    counts[kind+"_local_pages"] += checked
+                    counts[kind+"_local_facts"] += len(lf)
+                else: issues[kind+"_local_mismatch"] += 1
             if (
                 rec.get("error")
                 or rec.get("engine", rec.get("model")) != MODEL
@@ -119,29 +135,26 @@ def audit(check_hash=False):
             ):
                 issues[kind + "_analysis_pending"] += 1
             elif (
-                kind == "pdf"
-                and isinstance(rec.get("coverage"), dict)
+                isinstance(rec.get("coverage"), dict)
                 and rec["coverage"].get("status") != "complete"
             ):
-                issues["pdf_coverage_pending"] += 1
-                counts["pdf_partial"] += 1
+                issues[kind+"_coverage_pending"] += 1
+                counts[kind+"_partial"] += 1
             elif (
-                kind == "pdf"
-                and isinstance(rec.get("coverage"), dict)
+                isinstance(rec.get("coverage"), dict)
                 and not verify_coverage(rec, pages)
             ):
-                issues["pdf_coverage_mismatch"] += 1
+                issues[kind+"_coverage_mismatch"] += 1
             elif not verify_quotes(rec, pages):
                 issues[kind + "_quote_mismatch"] += 1
             else:
                 counts[kind + "_checked"] += 1
                 counts[kind + "_quotes"] += len(rec.get("facts", []))
-                if kind == "pdf":
-                    if isinstance(rec.get("coverage"), dict):
-                        counts["pdf_coverage_complete"] += 1
-                        counts["pdf_chunks"] += rec["coverage"].get("chunks_total", 0)
-                    else:
-                        counts["pdf_legacy_checked"] += 1
+                if isinstance(rec.get("coverage"), dict):
+                    counts[kind+"_coverage_complete"] += 1
+                    counts[kind+"_chunks"] += rec["coverage"].get("chunks_total", 0)
+                else:
+                    counts[kind+"_legacy_checked"] += 1
     return dict(
         links=len(urls),
         counts=dict(counts),

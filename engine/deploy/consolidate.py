@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 SOURCE = "biro-jodoh-kkn-ugm"
 CHANNEL = "https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DIGEST = re.compile(r"[0-9a-f]{64}")
 PDF = re.compile(r"([0-9a-f]{64})\.pdf")
 SCHEMA = """
@@ -25,6 +25,8 @@ CREATE TABLE revision_events(event_id TEXT PRIMARY KEY, revision_id TEXT NOT NUL
 CREATE TABLE web_items(id TEXT PRIMARY KEY REFERENCES web_ids(id), latest_id TEXT REFERENCES web_ids(id), repeat_count INTEGER, title TEXT, location TEXT, period INTEGER, year INTEGER, kind TEXT, kind_label TEXT, deadline TEXT, status TEXT, published_at TEXT, province TEXT, region TEXT, has_link INTEGER, apply_url TEXT, guide_url TEXT, guide_method TEXT, guide_pages INTEGER, guide_analyzed INTEGER, hermes INTEGER, programs TEXT, excluded_programs TEXT, clusters TEXT, all_programs INTEGER, topics TEXT);
 CREATE TABLE events(event_id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES web_ids(id), latest_id TEXT REFERENCES web_ids(id), published_at TEXT, deadline TEXT, title TEXT, province TEXT, kind_label TEXT); CREATE TABLE aliases(alias_id TEXT PRIMARY KEY REFERENCES web_ids(id), canonical_id TEXT NOT NULL REFERENCES web_ids(id), source TEXT NOT NULL);
 CREATE TABLE groups(group_id TEXT PRIMARY KEY REFERENCES web_ids(id), repeat_count INTEGER); CREATE TABLE group_members(group_id TEXT NOT NULL REFERENCES groups(group_id), member_id TEXT NOT NULL REFERENCES web_ids(id), PRIMARY KEY(group_id,member_id));
+CREATE TABLE document_processing(digest TEXT PRIMARY KEY REFERENCES documents(digest), source_hash TEXT, local_status TEXT NOT NULL, local_pages INTEGER, unreadable_pages INTEGER, ai_status TEXT NOT NULL, ai_chunks_done INTEGER, ai_chunks_total INTEGER, local_facts INTEGER NOT NULL, ai_facts INTEGER NOT NULL);
+CREATE TABLE schedule_events(event_id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES web_items(id), kind TEXT NOT NULL, date TEXT NOT NULL, end_date TEXT, at TEXT, timezone TEXT, source TEXT, revised INTEGER NOT NULL);
 CREATE TABLE reconciliation(metric TEXT PRIMARY KEY, expected INTEGER NOT NULL, actual INTEGER NOT NULL, ok INTEGER NOT NULL);
 """
 
@@ -91,6 +93,7 @@ def build(root, web):
     analysis, hres = _json(cache / "analysis.json", {}), _json(cache / "hermes/results.json", {})
     posters, pev = _json(root / "data/vision/posters.json", {}), _json(root / "data/vision/evidence.json", {})
     docs, links, ev, pe = {}, {}, {}, set()
+    processing = {}
     def add_doc(d, kind, **kw):
         if not isinstance(d, str) or not DIGEST.fullmatch(d): return None
         cur = docs.setdefault(d, dict(digest=d, kind=kind, total_pages=None, done_pages=None, method=None, status=None, updated_at=None))
@@ -100,6 +103,16 @@ def build(root, web):
         topic = _s(topic); d = d if d in docs else None; key = (d or "", topic or "", page if page is not None else "", text); eid = digest(*((post or "",) + key if not d else key))[:32]
         ev.setdefault(eid, dict(evidence_id=eid, document_digest=d, topic=topic, page=page, text=text, source=source))
         if post in post_ids: pe.add((post, eid))
+    def coverage(d, rec):
+        cv, lc = rec.get("coverage") or {}, rec.get("local_coverage") or {}
+        if not isinstance(cv,dict) or not isinstance(lc,dict): return
+        local_ok=(lc.get("schema")==1 and lc.get("status")=="complete" and lc.get("source_hash")==cv.get("source_hash") and isinstance(cv.get("source_hash"),str) and len(cv["source_hash"])==64 and lc.get("pages_total")==cv.get("pages_total") and lc.get("pages_checked")==cv.get("pages_readable"))
+        ai_ok=(cv.get("schema")==3 and cv.get("status")=="complete" and cv.get("chunks_done")==cv.get("chunks_total") and cv.get("pages_covered")==cv.get("pages_readable") and cv.get("chars_covered")==cv.get("chars_total"))
+        processing[d]=dict(digest=d,source_hash=_s(cv.get("source_hash")),local_status="complete" if local_ok else "pending",
+            local_pages=_i(lc.get("pages_checked")) if local_ok else None,unreadable_pages=_i(cv.get("pages_unreadable")),
+            ai_status="complete" if ai_ok else ("partial" if cv else "legacy"),ai_chunks_done=_i(cv.get("chunks_done")),ai_chunks_total=_i(cv.get("chunks_total")),
+            local_facts=len(rec.get("local_facts") or []) if local_ok else 0,ai_facts=len(rec.get("facts") or []))
+        return local_ok
     for url, rec in (gsrc if isinstance(gsrc, dict) else {}).items():
         f = rec.get("file") if isinstance(rec, dict) else None; m = PDF.fullmatch(f) if isinstance(f, str) else None
         if m: add_doc(m[1], "pdf", status="downloaded")
@@ -112,6 +125,9 @@ def build(root, web):
             d = add_doc(m[1], "pdf", **kw)
             for x in rec.get(key) or []:
                 if isinstance(x, dict): add_ev(d, None, x.get("topic"), x.get("page"), x.get("text"), label)
+            if not pages and coverage(d,rec):
+                for x in rec.get("local_facts") or []:
+                    if isinstance(x,dict): add_ev(d,None,x.get("topic"),x.get("page"),x.get("text"),"guide_local")
     for uid, rec in (index if isinstance(index, dict) else {}).items():
         if not isinstance(rec, dict): continue
         url = rec.get("url"); f = (gsrc.get(url) or {}).get("file") if isinstance(gsrc, dict) and isinstance(url, str) and isinstance(gsrc.get(url), dict) else None; m = PDF.fullmatch(f) if isinstance(f, str) else None
@@ -132,7 +148,7 @@ def build(root, web):
     for (uid,key,role) in links:
         if role=="guide": by_document.setdefault(key,set()).add(uid)
     for eid, row in ev.items():
-        if row["source"] in ("guide_hermes","guide_analysis"):
+        if row["source"] in ("guide_hermes","guide_analysis","guide_local"):
             for uid in by_document.get(row["document_digest"],()):
                 pe.add((uid,eid))
     poster_posts = {}
@@ -147,6 +163,9 @@ def build(root, web):
         add_doc(d, "poster")
         for x in rec.get("facts") or []:
             if isinstance(x, dict): add_ev(d, None, x.get("topic"), x.get("page"), x.get("text"), "poster_evidence")
+        if coverage(d,rec):
+            for x in rec.get("local_facts") or []:
+                if isinstance(x,dict): add_ev(d,None,x.get("topic"),x.get("page"),x.get("text"),"poster_local")
     for eid, e in ev.items():
         d = e["document_digest"]
         if d and len(poster_posts.get(d, [])) == 1: pe.add((poster_posts[d][0], eid))
@@ -168,6 +187,13 @@ def build(root, web):
         i = it["id"]; wid(i, in_items=1, known=1); row = {"id": i, **{col: fn(it.get(key)) for col, key, fn in ITEM_FIELDS}}
         if row["latest_id"]: wid(row["latest_id"])
         items_rows[i] = row
+    schedule_rows={}
+    for it in items:
+        if not isinstance(it,dict) or it.get("id") not in items_rows:continue
+        for event in it.get("events") or []:
+            if not isinstance(event,dict) or not isinstance(event.get("kind"),str) or not isinstance(event.get("date"),str):continue
+            row=dict(team_id=it["id"],kind=event["kind"],date=event["date"],end_date=_s(event.get("endDate")),at=_s(event.get("at")),timezone=_s(event.get("timezone")),source=_s(event.get("source")),revised=int(bool(event.get("revised"))))
+            k=digest("schedule",*row.values())[:32];schedule_rows[k]=dict(event_id=k,**row)
     event_rows = {}
     for h in history:
         if not isinstance(h, dict) or not isinstance(h.get("id"), str) or not h["id"]: continue
@@ -197,17 +223,19 @@ def build(root, web):
             con.executemany("INSERT INTO posts VALUES(:post_id,:source_key,:external_id,:current_revision_hash,:first_seen,:last_seen)", post_rows.values())
             con.executemany("INSERT INTO revisions VALUES(:revision_id,:post_id,:source_key,:external_id,:revision_hash,:published_at,:source_url,:provenance,:received_at,:withdrawn,:is_current)", rev_rows.values())
             con.executemany("INSERT INTO documents VALUES(:digest,:kind,:total_pages,:done_pages,:method,:status,:updated_at)", docs.values())
+            con.executemany("INSERT INTO document_processing VALUES(:digest,:source_hash,:local_status,:local_pages,:unreadable_pages,:ai_status,:ai_chunks_done,:ai_chunks_total,:local_facts,:ai_facts)", processing.values())
             con.executemany("INSERT INTO post_documents VALUES(:post_id,:digest,:role,:url,:status,:body_hash,:verified)", links.values())
             con.executemany("INSERT INTO evidence VALUES(:evidence_id,:document_digest,:topic,:page,:text,:source)", ev.values())
             con.executemany("INSERT INTO post_evidence VALUES(?,?)", sorted(pe))
             con.executemany("INSERT INTO revision_events VALUES(:event_id,:revision_id,:post_id,:kind,:occurred_at)", rev_events.values())
             con.executemany("INSERT INTO web_ids VALUES(:id,:in_items,:in_history,:known)", web_ids.values())
             con.executemany("INSERT INTO web_items VALUES(:id,:latest_id,:repeat_count,:title,:location,:period,:year,:kind,:kind_label,:deadline,:status,:published_at,:province,:region,:has_link,:apply_url,:guide_url,:guide_method,:guide_pages,:guide_analyzed,:hermes,:programs,:excluded_programs,:clusters,:all_programs,:topics)", items_rows.values())
+            con.executemany("INSERT INTO schedule_events VALUES(:event_id,:team_id,:kind,:date,:end_date,:at,:timezone,:source,:revised)",schedule_rows.values())
             con.executemany("INSERT INTO events VALUES(:event_id,:post_id,:latest_id,:published_at,:deadline,:title,:province,:kind_label)", event_rows.values())
             con.executemany("INSERT INTO aliases VALUES(:alias_id,:canonical_id,:source)", alias_rows.values())
             con.executemany("INSERT INTO groups VALUES(:group_id,:repeat_count)", groups.values())
             con.executemany("INSERT INTO group_members VALUES(?,?)", sorted(members))
-            checks = [("sources", len(srcs), "sources"), ("posts", len(post_rows), "posts"), ("revisions", len(rev_rows), "revisions"), ("documents", len(docs), "documents"), ("post_documents", len(links), "post_documents"), ("evidence", len(ev), "evidence"), ("post_evidence", len(pe), "post_evidence"), ("revision_events", len(rev_events), "revision_events"), ("web_ids", len(web_ids), "web_ids"), ("web_items", len(items_rows), "web_items"), ("events", len(event_rows), "events"), ("aliases", len(alias_rows), "aliases"), ("groups", len(groups), "groups"), ("group_members", len(members), "group_members")]
+            checks = [("sources", len(srcs), "sources"), ("posts", len(post_rows), "posts"), ("revisions", len(rev_rows), "revisions"), ("documents", len(docs), "documents"), ("document_processing", len(processing), "document_processing"), ("schedule_events", len(schedule_rows), "schedule_events"), ("post_documents", len(links), "post_documents"), ("evidence", len(ev), "evidence"), ("post_evidence", len(pe), "post_evidence"), ("revision_events", len(rev_events), "revision_events"), ("web_ids", len(web_ids), "web_ids"), ("web_items", len(items_rows), "web_items"), ("events", len(event_rows), "events"), ("aliases", len(alias_rows), "aliases"), ("groups", len(groups), "groups"), ("group_members", len(members), "group_members")]
             for metric, expected, table in checks:
                 actual = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]; con.execute("INSERT INTO reconciliation VALUES(?,?,?,?)", (metric, expected, actual, int(expected == actual)))
             bad = con.execute("SELECT metric,expected,actual FROM reconciliation WHERE ok=0").fetchall()
@@ -225,7 +253,7 @@ def build(root, web):
         for p in (tmp, tmp + "-journal", tmp + "-wal", tmp + "-shm"):
             if os.path.exists(p): os.unlink(p)
         raise
-    return dict(output=str(out), posts=len(post_rows), revisions=len(rev_rows), documents=len(docs), evidence=len(ev), events=len(event_rows), aliases=len(alias_rows), groups=len(groups), web_items=len(items_rows), checks="ok")
+    return dict(output=str(out), posts=len(post_rows), revisions=len(rev_rows), documents=len(docs), evidence=len(ev), events=len(event_rows), aliases=len(alias_rows), groups=len(groups), web_items=len(items_rows), document_processing=len(processing), schedule_events=len(schedule_rows), checks="ok")
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__); ap.add_argument("--root", required=True, type=Path); ap.add_argument("--web", required=True, type=Path)

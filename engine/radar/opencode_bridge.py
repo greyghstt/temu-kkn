@@ -81,9 +81,10 @@ def _redact(text, secrets):
     return re.sub(r"(?i)((?:api[_-]?key|token|secret|authorization)\s*[\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+", r"\1[redacted]", text)
 
 
-def ask(prompt, payload):
+def ask(prompt, payload, *, effort=None):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string")
+    if effort not in (None, "low", "medium", "high", "max"): raise ValueError("invalid effort")
     provider = _load_provider()
     secrets = set(); _secrets(provider, secrets)
     try: payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True)
@@ -117,7 +118,7 @@ def ask(prompt, payload):
             "XDG_DATA_HOME": str(home / ".local/share"), "XDG_CACHE_HOME": str(home / ".cache"),
             "XDG_STATE_HOME": str(home / ".local/state"), "OPENCODE_LOG_LEVEL": "none", "NO_COLOR": "1",
         })
-        cmd = [opencode, "--standalone", "run", "--format", "json", "--model", MODEL]
+        cmd = [opencode, "--standalone", "run", "--format", "json", "--model", MODEL if effort is None else MODEL.split("#")[0]+"#"+effort]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=str(home), env=env, start_new_session=True)
         try: out, err = proc.communicate(input=message, timeout=TIMEOUT)

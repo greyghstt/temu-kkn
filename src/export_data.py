@@ -222,6 +222,16 @@ def _apply_evidence_fields(item):
     item["profileSummary"] = profile
     item["programPlans"] = plans
     item["theme"] = _meaningful_value(item.get("theme")) or theme
+    role_quotes = [f.get("text","") for f in combined if isinstance(f,dict) and f.get("topic")=="Divisi"]
+    if role_quotes:
+        item["roles"] = sorted(set(item.get("roles") or []) | {k for k,pat in ROLES.items() if re.search(r"\b(?:"+pat+r")\b","\n".join(role_quotes),re.I)})
+    loc_quotes = [f.get("text","") for f in combined if isinstance(f,dict) and f.get("topic")=="Lokasi"
+        and re.match(r"^\s*(?:lokasi(?: penempatan| kkn| kegiatan)?\s*[:–—-]|provinsi\s+)",f.get("text",""),re.I)]
+    provinces = {geo(m[0]) for q in loc_quotes for m in PROV_RE.finditer(q)} - {None}
+    if not item.get("province") and len(provinces)==1:
+        province=next(iter(provinces));item["province"]=province;item["region"]=REGION.get(province)
+        if not item.get("location"):item["location"]=province
+    item["topics"] = sorted(set(item.get("topics") or []) | {f["topic"] for f in combined if isinstance(f,dict) and f.get("topic") in FACT_TOPICS})
     extra = [profile or "", item["theme"] or "", *plans]
     if extra:
         item["search"] = " ".join(
@@ -326,6 +336,7 @@ RANGE_CROSS = re.compile(
     re.I,
 )
 SINGLE_DATE = re.compile(rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}\s+(20\d\d)", re.I)
+NUMERIC_DATE = re.compile(r"(?<![\d/.-])(?:(20\d{2})-(\d{1,2})-(\d{1,2})|(\d{1,2})([/.-])(\d{1,2})\5(20\d{2}))(?![\d/.-])")
 TIME_RE = re.compile(r"\b([0-2]?\d)[.:]([0-5]\d)\s*(WIB|WITA|WIT)\b", re.I)
 EVENT_KINDS = {
     "registration_open",
@@ -489,6 +500,13 @@ def _date_exprs(line):
             )
         )
         taken.append(m.span())
+    for m in NUMERIC_DATE.finditer(line):
+        if any(m.start() < te and ts < m.end() for ts, te in taken):
+            continue
+        day = _safe_date(m[1], m[2], m[3]) if m[1] else _safe_date(m[7], m[6], m[4])
+        if day:
+            at, tz = _time_value(day, TIME_RE.search(line[m.end():m.end()+45]))
+            found.append(dict(start=day,end=None,start_at=at,start_tz=tz,end_at=None,end_tz=None,span=m.span()))
     found.sort(key=lambda item: item["span"][0])
     return found
 
@@ -516,7 +534,7 @@ def _line_kind(line):
     if re.search(r"\b(?:penerjunan|deployment|pemberangkatan|pelaksanaan)\b", line, re.I):
         return "deployment", False
     if re.search(
-        r"\b(?:seleksi\s+berkas|screening|seleksi\s+administrasi|"
+        r"\b(?:seleksi\s+berkas|screening|review\s+berkas|pemeriksaan\s+(?:kelengkapan|berkas|dokumen)|seleksi\s+administrasi|"
         r"seleksi\s+tahap|seleksi\s+awal|seleksi)\b",
         line,
         re.I,
@@ -720,7 +738,7 @@ def _dedup_events(events):
 def parse_schedule(text, now, pub, kind, facts=None):
     raw = _parse_source_events(text, "announcement")
     for fact in facts or []:
-        if not isinstance(fact, dict):
+        if not isinstance(fact, dict) or fact.get("topic") not in (None, "Jadwal"):
             continue
         text = fact.get("text")
         if not isinstance(text, str):
@@ -728,6 +746,15 @@ def parse_schedule(text, now, pub, kind, facts=None):
         source = fact.get("source") or "guide"
         if source not in SOURCE_PRIORITY:
             source = "guide"
+        parts = re.split(r"\s*\|\s*", text)
+        if len(parts) >= 4:
+            # Label/date cells in reading order. Require exact pairs; reject ambiguous tables.
+            if len(parts)%2==0 and all(_line_kind(parts[i])[0] and not _date_exprs(parts[i]) and _date_exprs(parts[i+1]) for i in range(0,len(parts),2)):
+                for i in range(0,len(parts),2):
+                    raw.extend(_parse_source_events(parts[i]+" "+parts[i+1],source))
+                continue
+            if len([p for p in parts if _line_kind(p)[0]])>1 and len(_date_exprs(text))>1:
+                continue
         raw.extend(_parse_source_events(text, source))
     closes = [e for e in raw if e["kind"] == "registration_close"]
     opens = [e for e in raw if e["kind"] == "registration_open"]
@@ -735,7 +762,7 @@ def parse_schedule(text, now, pub, kind, facts=None):
     revised_announcement = [e for e in announcement_closes if e["revised"]]
     announcement_conflict = False
     extended = []
-    if kind == "extension" and revised_announcement:
+    if kind in ("extension", "recruitment") and revised_announcement:
         revised_dates = {e["date"] for e in revised_announcement}
         latest = max(revised_dates)
         if len(revised_dates) == 1 and not any(
@@ -1445,6 +1472,21 @@ def _ledger_files(record):
     return list(dict.fromkeys(files))
 
 
+def _bound_facts(result):
+    """Local evidence is usable independently of the AI backlog; require matching coverage."""
+    ai = result.get("facts") if result.get("model") in {"gpt-6.2-sol", "deepseek-flash-1214"} else []
+    local = result.get("local_coverage") or {}
+    coverage = result.get("coverage") or {}
+    verified = (isinstance(local, dict) and isinstance(coverage, dict) and
+                local.get("schema") == 1 and local.get("status") == "complete" and
+                isinstance(local.get("source_hash"), str) and len(local["source_hash"]) == 64 and
+                local.get("source_hash") == coverage.get("source_hash") and
+                local.get("pages_total") == coverage.get("pages_total") and
+                local.get("pages_checked") == coverage.get("pages_readable"))
+    extra = result.get("local_facts") if verified else []
+    return (ai if isinstance(ai, list) else []) + (extra if isinstance(extra, list) else [])
+
+
 def enrich_guides(guides, root):
     # A multi-file guide link can contain different revisions. Use only shared facts until resolved.
     try:
@@ -1473,11 +1515,7 @@ def enrich_guides(guides, root):
             result = results.get(name)
             if not isinstance(result, dict):
                 continue
-            if result.get("model") not in {"gpt-6.2-sol", "deepseek-flash-1214"}:
-                continue
-            raw_facts = result.get("facts")
-            if not isinstance(raw_facts, list):
-                continue
+            raw_facts = _bound_facts(result)
             variant_valid = []
             seen = set()
             for x in raw_facts:
@@ -1559,11 +1597,7 @@ def poster_quotes(root, items, rows, now=None):
         result = facts.get(digest, {})
         if not isinstance(result, dict):
             continue
-        if result.get("model") not in {"gpt-6.2-sol", "deepseek-flash-1214"}:
-            continue
-        raw_facts = result.get("facts")
-        if not isinstance(raw_facts, list):
-            raw_facts = []
+        raw_facts = _bound_facts(result)
         seen = set()
         for x in raw_facts:
             if not isinstance(x, dict):
@@ -1691,6 +1725,24 @@ def export(db_path):
     for group in groups.values():
         group.sort(key=lambda x: x.get("publishedAt") or "", reverse=True)
         latest = group[0]
+        if len(group)>1 and latest.get("kind") not in ("cancellation","closing"):
+            # A repost with the same form/identity may omit stable information.
+            # No old deadline or eligibility rules are copied automatically.
+            for field in ("theme","profileSummary"):
+                prior={x[field] for x in group if isinstance(x.get(field),str) and x[field]}
+                if not latest.get(field) and len(prior)==1:latest[field]=next(iter(prior))
+            all_guides={x["guideUrl"] for x in group if x.get("guideUrl")}
+            if not latest.get("guideUrl") and len(all_guides)==1:
+                prior=next((x for x in group if x.get("guideUrl") and x.get("guideFacts")),None)
+                if prior:
+                    latest["guideUrl"]=prior["guideUrl"]
+                    latest["guidePages"]=prior.get("guidePages")
+                    latest["guideMethod"]=prior.get("guideMethod")
+                    # Link recovered, but keep round-specific eligibility/date evidence out.
+                    stable={"Profil","Tema","Lokasi","Program kerja"}
+                    latest["guideFacts"]=[f for f in prior["guideFacts"] if f.get("topic") in stable]
+                    latest["guideAnalyzed"]=bool(latest["guideFacts"])
+                    _apply_evidence_fields(latest)
         canonical_title = next(
             (x["title"] for x in group if is_known_name(x["title"])), latest["title"]
         )

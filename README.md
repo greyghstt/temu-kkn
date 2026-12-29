@@ -28,6 +28,6 @@ Gunakan sumber yang diizinkan. Pastikan detail pendaftaran pada tim bersangkutan
 
 ## Data dan QA
 
-Direktori 2027 menyediakan pencarian dan filter prodi/fakultas, profil, atlas, agenda acara dengan ekspor kalender opsional, serta shortlist lokal dengan catatan, checklist dan perbandingan. Pipeline menggunakan snapshot domain privat tervalidasi; rekaman mentah tidak menjadi indeks publik. Ekstraksi dokumen schema 3 memproses bukti per halaman dengan cache dan validasi.
+Direktori 2027 menyediakan pencarian dan filter prodi/fakultas, profil, atlas, agenda acara dengan ekspor kalender opsional, serta shortlist lokal dengan catatan, checklist dan perbandingan. Pipeline menggunakan snapshot domain privat tervalidasi; rekaman mentah tidak menjadi indeks publik. Pipeline shift-left memeriksa semua halaman yang terbaca secara lokal, kemudian menambah bukti AI dalam batch. Cakupan lokal dan AI dibedakan; kutipan harus cocok dengan sumber dan tanggal yang tidak pasti tetap ditandai.
 
 Jalankan `./smoke.sh` untuk unit test dan build sintetis. Untuk uji browser, sediakan Playwright melalui `KKN_MODULES` dan jalankan `tests/browser/run.sh <site>`. Data fixture tidak menggambarkan data produksi.

@@ -126,6 +126,27 @@ class ConsolidateTests(unittest.TestCase):
             finally:
                 con.close()
 
+    def test_processing_and_schedule_projection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,web=Path(tmp)/"radar",Path(tmp)/"web"
+            fixture(root,web)
+            p=root/"data/guidebooks/hermes/results.json"
+            rec=json.loads(p.read_text())
+            r=rec[GUIDE+".pdf"]
+            hh="c"*64
+            r["coverage"]={"schema":3,"source_hash":hh,"status":"partial","pages_total":2,"pages_readable":2,"pages_covered":1,"chunks_done":1,"chunks_total":2}
+            r["local_coverage"]={"schema":1,"status":"complete","source_hash":hh,"pages_total":2,"pages_checked":2}
+            r["local_facts"]=[{"topic":"Jadwal","page":1,"text":"Pendaftaran 31 Desember 2026"}]
+            write_json(p,rec)
+            data=json.loads((web/"data.json").read_text())
+            data["items"][0]["events"]=[{"kind":"registration_close","date":"2026-12-31","source":"guide","revised":False}]
+            write_json(web/"data.json",data)
+            build(root,web)
+            with sqlite3.connect(root/"data/consolidated.sqlite") as con:
+                self.assertEqual(con.execute("select local_status,ai_status,local_facts from document_processing where digest=?",(GUIDE,)).fetchone(),("complete","partial",1))
+                self.assertEqual(con.execute("select kind,date from schedule_events").fetchall(),[("registration_close","2026-12-31")])
+                self.assertEqual(con.execute("select count(*) from evidence where source='guide_local'").fetchone()[0],1)
+
     def test_cli_stable_ids_and_unknowns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, web = Path(tmp) / "radar", Path(tmp) / "web"

@@ -43,3 +43,7 @@ CI hanya memakai fixture sintetis. Ia tidak memakai rahasia, mengirim notifikasi
 ## Snapshot domain dan analisis dokumen
 
 Build kini menghasilkan snapshot SQLite privat mode 0600 di luar webroot, dengan pemeriksaan foreign key dan quick_check sebelum promosi. Mesin bukti PDF/poster schema 3 memproses semua bagian halaman terbaca secara resumable, memeriksa kutipan terhadap sumber, dan tidak menghapus fakta lama sampai hasil baru lengkap. Tautan multiversi memerlukan review; hanya fakta bersama dipublikasikan. Jangan taruh SQLite, hasil OCR, arsip aktual, atau rahasia dalam repositori.
+
+## Shift-left document processing
+
+The tool-free `engine/deploy/document_pipeline.py` uses digest-bound local evidence and bounded AI batches via the configured OpenCode provider. Local and AI coverage are separate. Keep cache private; use the source-hash and quotation validation before publishing. The consolidated database schema 2 adds document_processing and schedule_events. Never treat a partial model result as complete, bypass provider cooldown, or publish raw source archives.
