@@ -25,6 +25,18 @@ class SemanticTest(unittest.TestCase):
             self.assertEqual((root/DATABASE).stat().st_mode & 0o077,0)
             group[0]["body"]="different"
             self.assertIsNone(cached(group,root))
+    def test_canonical_record_preserves_initial_identity_and_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            one={"id":"1234567890","body":"KKN Tim A"}
+            two={"id":"1234567891","body":"Pendaftaran diperpanjang"}
+            base={"name":{"text":"Tim A"}}
+            complete={"name":{"text":"Tim A"},"requirements":[{"text":"Mahasiswa UGM"}]}
+            save_record(root,one["id"],{"schema":SCHEMA,"fingerprint":fingerprint([one]),"model":"test","time":1,"profile":base})
+            save_record(root,one["id"],{"schema":SCHEMA,"fingerprint":fingerprint([one,two]),"model":"test","time":2,"profile":complete},canonical=True)
+            self.assertEqual(cached([one],root),base)
+            self.assertEqual(cached([one,two],root,canonical=True),complete)
+            self.assertIsNone(cached([one,two],root))
     def test_same_team_extension(self):
         first={"id":"a","title":"Toba Nabasa","year":2027,"period":2,"province":"Sumatera Utara","kind":"recruitment","publishedAt":"2026-12-01","deadline":"2026-12-25","applyUrl":"https://forms.gle/a"}
         second=dict(first,id="b",kind="extension",publishedAt="2026-12-26",deadline="2026-12-31",applyUrl="https://forms.gle/b")

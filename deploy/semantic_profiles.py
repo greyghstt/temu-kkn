@@ -7,7 +7,7 @@ PROJECT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PROJECT/'src'))
 sys.path.insert(0,str(PROJECT/'engine' if (PROJECT/'engine/radar').is_dir() else Path.home()/'projects/grey-kkn-radar'))
 from export_data import export
-from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact
+from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups
 from radar.opencode_bridge import ask
 
 def main():
@@ -48,6 +48,18 @@ def main():
     groups=defaultdict(list)
     for i in data['items']:groups[i['latestId']].append(i)
     for g in groups.values():g.sort(key=lambda i:i.get('publishedAt') or '',reverse=True)
+    # Identity first, then exact canonical grouping; analyze all sources from
+    # one confirmed team together rather than repeated single announcements.
+    pre_sizes={uid:len(g) for uid,g in groups.items()}
+    canonical_ids=set()
+    if not args.identity_only:
+        for group in groups.values():apply_semantic(group,root)
+        groups=merge_groups(groups)
+        canonical_ids={uid for uid,g in groups.items() if len(g)>pre_sizes.get(uid,0)}
+    def cache_key(uid):
+        return ("identity:" if args.identity_only else "canonical:" if uid in canonical_ids else "")+uid
+    def get_cached(uid,g):
+        return cached(g,root,args.identity_only,canonical=uid in canonical_ids)
     archive_path=root/'vision/archive.sqlite'
     archive=sqlite3.connect(archive_path.as_uri()+'?mode=ro',uri=True) if archive_path.is_file() else None
     ledger=read_json(root/'guidebooks/sources.json')
@@ -55,8 +67,8 @@ def main():
     todo=[]
     for uid,g in groups.items():
         if g[0].get('year')!=2027 or (args.ids and not any(i['id'] in args.ids for i in g)):continue
-        if args.output_cache is None and (cached(g,root,args.identity_only) is not None or (args.identity_only and cached(g,root) is not None)):continue
-        retry=retries.get(("identity:" if args.identity_only else "")+uid)
+        if args.output_cache is None and (get_cached(uid,g) is not None or (args.identity_only and cached(g,root) is not None)):continue
+        retry=retries.get(cache_key(uid))
         if args.retry_only and not (retry and retry[0]==fingerprint(g)):continue
         if retry and retry[0]==fingerprint(g) and retry[2]>time.time():continue
         if not args.retry_only and not args.identity_only and args.provider=="vansrouter" and retry and retry[0]==fingerprint(g):continue
@@ -83,7 +95,7 @@ def main():
         batch.append(entry);size+=n
     if batch:batches.append(batch)
     def defer(uid,g,reason):
-        fp=fingerprint(g);uid=("identity:" if args.identity_only else "")+uid;retry=retries.get(uid);n=(retry[1]+1 if retry and retry[0]==fp else 1)
+        fp=fingerprint(g);uid=cache_key(uid);retry=retries.get(uid);n=(retry[1]+1 if retry and retry[0]==fp else 1)
         with open_store(root) as db:db.execute("INSERT OR REPLACE INTO retries VALUES(?,?,?,?,?)",(uid,fp,n,int(time.time()+max(900 if reason=="rate_limit" else 0,min(3600,60*2**min(n,6)))),reason))
     def run(batch):
         payload=[{'id':uid,'published':{i['id']:i.get('publishedAt') for i in g},'sources':sources} for uid,g,sources in batch]
@@ -103,16 +115,16 @@ def main():
                     fd,tmp=tempfile.mkstemp(dir=cache,prefix='.profile-')
                     with os.fdopen(fd,'w') as file:json.dump(record,file,ensure_ascii=False)
                     os.replace(tmp,cache/(uid+'.json'))
-                else:save_record(root,uid,record,args.identity_only)
+                else:save_record(root,uid,record,args.identity_only,canonical=uid in canonical_ids)
                 count+=1
             if args.output_cache is None:
                 for uid,g,_ in batch:
-                    if cached(g,root,args.identity_only) is None:defer(uid,g,"invalid_or_missing")
+                    if get_cached(uid,g) is None:defer(uid,g,"invalid_or_missing")
             return count,len(batch),None
         except Exception as e:
             if args.output_cache is None:
                 for uid,g,_ in batch:
-                    if cached(g,root,args.identity_only) is None:
+                    if get_cached(uid,g) is None:
                         msg=str(e).casefold(); reason="rate_limit" if any(x in msg for x in ("429","rate limit","quota")) else "timeout" if "timed out" in msg else "invalid_json" if "json" in msg else type(e).__name__
                         defer(uid,g,reason)
             return 0,len(batch),type(e).__name__+': '+str(e)[:160]

@@ -470,14 +470,17 @@ if __name__ == "__main__":
     raw_status = {}
     for i in data["items"]:
         groups[i["latestId"]].append(i)
-    from semantic import apply as apply_semantic, source_context, merge_groups
+    from semantic import apply as apply_semantic, source_context, merge_groups, cached as cached_semantic
     sem_root = Path(args.db).resolve().parent
     sem_context = source_context(sem_root)
     for group in groups.values():
         group.sort(key=lambda x: x["publishedAt"] or "", reverse=True)
         apply_semantic(group, sem_root, sem_context)
+    pre_sizes={uid:len(g) for uid,g in groups.items()}
     groups = merge_groups(groups)
-    for group in groups.values():
+    for uid,group in groups.items():
+        if len(group)>pre_sizes.get(uid,0) and cached_semantic(group,sem_root,canonical=True) is not None:
+            apply_semantic(group,sem_root,sem_context,canonical=True)
         for i in group:
             prepare(i)
             raw_status[id(i)] = i.get("status")

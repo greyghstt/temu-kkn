@@ -32,3 +32,7 @@ Ekstraksi bukan jaminan kebenaran seluruh isi sumber, model dapat menghilangkan 
 ### Regresi produksi 30 Desember
 
 Satu poster dapat terbaca sebagai satu baris berisi beberapa label dan tanggal. Parser sekarang memisahkan pasangan label–tanggal hanya jika seluruh tanggal terhitung dan jenis tahap berbeda. Uji regresi menggunakan jadwal Krida (pendaftaran 26–30 Desember, lolos berkas 2 Januari, wawancara 3–5 Januari, lolos final 6 Januari). Vision juga dapat keliru membaca judul singkat: halaman DDD Krida terbaca "10 DD" setelah review. Fallback bagian divisi menggunakan teks asli yang tersimpan dalam revisi sebagai bukti alternatif, bukan menerka nama divisi dari tugas. Rekaman model tetap dipertahankan. Dua regresi ditambahkan ke unit test.
+
+### Konsolidasi lintas pengumuman
+
+Tahap identitas tetap memakai grup awal supaya bukti identitas dan perubahan pengumuman tidak hilang. Tahap profil lengkap menggunakan hasil penggabungan nama tim, periode, provinsi dan sumber yang kompatibel; semua pengumuman dalam grup yang terkonfirmasi diberikan bersama ke model, terbaru dahulu. Cache profil gabungan memakai kunci `canonical:<id>` dan fingerprint seluruh sumber, terpisah dari cache identitas/profil awal. Jika profil gabungan belum tersedia, web tetap memakai hasil awal yang valid; jika sudah tersedia, web menggunakan hasil gabungan. Ini mengurangi analisis berulang dan menjaga riwayat perpanjangan pendaftaran.
