@@ -129,6 +129,21 @@ class ExportTest(unittest.TestCase):
         self.assertIsNone(self.item("OPEN PO BENDERA MERAH PUTIH UNTUK PENERJUNAN KKN"))
         self.assertIsNone(self.item("  "))
 
+    def test_it_role_not_english_pronoun(self):
+        for body in (
+            "OPEN RECRUITMENT KKN 2027\nONE MORE CHANCE, DON'T MISS IT!",
+            "OPEN RECRUITMENT KKN 2027\nit is fine",
+            "OPEN RECRUITMENT KKN 2027\nSaintek: Teknologi Informasi, Elektro",
+        ):
+            self.assertNotIn("Teknologi informasi", self.item(body)["roles"])
+        for body in (
+            "OPEN RECRUITMENT KKN 2027\nDivisi: Media Kreatif dan IT",
+            "OPEN RECRUITMENT KKN 2027\nDivisi: IT",
+            "OPEN RECRUITMENT KKN 2027\nHumas, Publikasi, dan IT",
+            "OPEN RECRUITMENT KKN 2027\nDivisi: informasi dan teknologi",
+        ):
+            self.assertIn("Teknologi informasi", self.item(body)["roles"])
+
     def test_geo(self):
         self.assertEqual(geo("Kabupaten Banyuwangi"), "Jawa Timur")
         self.assertEqual(geo("Kabupaten Bima, NTB"), "Nusa Tenggara Barat")

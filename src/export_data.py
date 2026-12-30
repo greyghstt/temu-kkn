@@ -41,7 +41,7 @@ ROLES = {
     "Sponsorship": r"sponsorship|sponsor|kemitraan|fundraising|sponsoran|dana usaha|danus",
     "SDM": r"psdm|msdm|hrd|sumber daya manusia",
     "Koordinator": r"kormasit|kormater|kormanit|koordinator",
-    "Teknologi informasi": r"it|informasi dan teknologi",
+    "Teknologi informasi": r"(?-i:\bIT\b)(?=[ \t]*(?:[,/&)]|\n|$))|\binformasi dan teknologi\b",
 }
 REGIONS = {
     "Sumatra": "Aceh|Sumatera Utara|Sumatera Barat|Riau|Kepulauan Riau|Kepulauan Bangka Belitung|Jambi|Sumatera Selatan|Bengkulu|Lampung",
