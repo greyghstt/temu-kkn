@@ -575,8 +575,8 @@ def render(ctx):
             when = _when_text(ev, day)
             if ev["scope"] != "campus" and (not ev["end"] or ev["end"] == ev["date"]):
                 when = day(ev["date"]) + (" · " + when if when else "")
-            action = ('<p>Tanggal perlu dikonfirmasi melalui pengumuman terbaru.</p>' if _tentative(ev) else
-                      f'<p><a href="{e(ev["ics"])}" download>Unduh acara (.ics)</a></p>')
+            action = ('<p>Tanggal belum pasti. Cek pengumuman terbaru.</p>' if _tentative(ev) else
+                      f'<p><a href="{e(ev["ics"])}" download>Unduh kalender (.ics)</a></p>')
             page("/tenggat/" + ev["id"] + "/", ev["title"],
                  f'<section class="paper about"><a class="back" href="/tenggat/">← Agenda</a><h1>{e(ev["title"])}</h1>'
                  f'<h2>{e(ev["label"])}</h2><p>{e(when)}</p>'

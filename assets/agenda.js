@@ -216,7 +216,7 @@
     return SOURCE_LABELS[source] || "Pengumuman publik";
   }
   function eventStatus(ev, now) {
-    if (tentative(ev)) return "Tanggal perlu dikonfirmasi";
+    if (tentative(ev)) return "Tanggal belum pasti";
     if (
       ev.scope === "team" &&
       ev.status === "closed" &&
@@ -232,7 +232,7 @@
     return "Akan datang";
   }
   function closedLabel(ev, now) {
-    if (tentative(ev)) return "Perlu konfirmasi";
+    if (tentative(ev)) return "Perlu dicek";
     if (
       ev.scope === "team" &&
       ev.status === "closed" &&
@@ -846,7 +846,7 @@
       var change = document.createElement("p");
       change.className = "eventDialogNote";
       change.textContent =
-        "Jadwal ini ditandai berubah atau diperpanjang. Periksa pengumuman terbaru tim.";
+        "Jadwal berubah. Cek pengumuman terbaru.";
       body.append(change);
     }
     var actions = document.createElement("div");

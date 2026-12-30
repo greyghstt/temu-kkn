@@ -366,8 +366,8 @@
     const note = document.createElement("small");
     note.textContent =
       (isAllDay(ev)
-        ? "Acara sepanjang hari karena jam belum diumumkan. "
-        : "") + "Salinan satu kali; perubahan jadwal tidak tersinkron otomatis.";
+        ? "Jam belum diketahui. "
+        : "") + "Perubahan jadwal tidak diperbarui otomatis.";
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Tutup";

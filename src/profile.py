@@ -56,7 +56,7 @@ GROUP_LABELS = {
     "required": "Wajib",
     "preferred": "Diutamakan",
     "all": "Terbuka untuk semua",
-    "excluded": "Dikecualikan",
+    "excluded": "Tidak diterima",
     "unspecified": "Belum disebut",
     "unknown": "Tidak diketahui",
 }
@@ -292,7 +292,7 @@ def _deadline_phrase(deadline, deadline_at, ctx):
     clock = _time_wib(deadline_at)
     if clock:
         return f"{date_text} · {clock} WIB"
-    return f"{date_text} · Jam belum diumumkan"
+    return f"{date_text} · Jam belum diketahui"
 
 
 def _due_text(item, state, ctx):
@@ -315,20 +315,20 @@ def _due_text(item, state, ctx):
             parts.append("Mulai " + _day(starts, ctx))
         if deadline:
             parts.append("Tenggat " + _deadline_phrase(deadline, deadline_at, ctx))
-        return " · ".join(parts) if parts else "Jadwal buka belum tercantum"
+        return " · ".join(parts) if parts else "Tanggal buka belum diketahui"
     if key == "closed":
         if deadline:
             return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
-        return "Tanggal tenggat belum tercatat"
+        return "Tenggat belum diketahui"
     if deadline:
-        return "Tenggat belum terverifikasi · " + _day(deadline, ctx)
+        return "Tenggat belum pasti · " + _day(deadline, ctx)
     events = [ev for ev in item.get("events") or [] if isinstance(ev, dict)]
     closes = [ev for ev in events if ev.get("kind") == "registration_close"]
     if len({ev.get("date") for ev in closes if ev.get("date")}) > 1:
-        return "Ada beberapa tanggal tenggat berbeda; periksa pengumuman terbaru."
+        return "Ada tanggal pendaftaran yang berbeda. Cek pengumuman terbaru."
     if events:
-        return "Sebagian jadwal tersedia; tenggat pendaftaran belum pasti."
-    return "Belum ada tanggal jadwal yang berhasil diidentifikasi."
+        return "Tenggat pendaftaran belum pasti."
+    return "Jadwal belum diketahui."
 
 
 def _calendar_action(item, state):
@@ -413,7 +413,7 @@ def _actions(item, state, ctx):
 def _switch(has_divisi, has_program=False):
     links = [
         ("#ringkas", "Ringkasan"),
-        ("#prodi", "Kelayakan"),
+        ("#prodi", "Prodi"),
         ("#jadwal", "Jadwal"),
         ("#syarat", "Syarat"),
         ("#berkas", "Berkas & biaya"),
@@ -468,7 +468,7 @@ def _overview(item, state, ctx, switch_html, facts=None):
         except Exception:
             place_text = ""
     if not place_text:
-        place_text = ", ".join(x for x in (loc, prov) if x) or "Lokasi belum tertera"
+        place_text = ", ".join(x for x in (loc, prov) if x) or "Lokasi belum diketahui"
     pin = ""
     icon_fn = ctx.get("icon")
     if callable(icon_fn):
@@ -484,7 +484,7 @@ def _overview(item, state, ctx, switch_html, facts=None):
     meta_line = (
         f'<div class="meta-line">{" · ".join(meta)}</div>'
         if meta
-        else '<div class="meta-line">Periode belum tercantum</div>'
+        else ''
     )
     due_text = _due_text(item, state, ctx)
     calendar = _calendar_action(item, state)
@@ -533,13 +533,13 @@ def _overview(item, state, ctx, switch_html, facts=None):
         )
     ):
         theme_notes = (
-            '<div class="fact-group"><h3>Tema dari sumber</h3>'
+            '<div class="fact-group"><h3>Tema lainnya</h3>'
             + _fact_list(theme_facts)
             + "</div>"
         )
     location_facts = facts.get("Lokasi") or []
     location_notes = (
-        '<div class="fact-group"><h3>Lokasi dari sumber</h3>'
+        '<div class="fact-group"><h3>Rincian lokasi</h3>'
         + _fact_list(location_facts)
         + "</div>"
         if location_facts and any(_norm(_fact_body("Lokasi", f["text"])) not in _norm(place_text) for f in location_facts)
@@ -676,12 +676,12 @@ def _event_time_html(event):
         if clock:
             zone = event.get("timezone")
             note = (
-                f" · zona asli {zone}"
+                f" · waktu setempat {zone}"
                 if zone and str(zone).upper() != "WIB"
                 else ""
             )
             return f'<small class="timeline-time">{_e(clock)} WIB{_e(note)}</small>'
-    return '<small class="timeline-time">Jam belum diumumkan</small>'
+    return '<small class="timeline-time">Jam belum diketahui</small>'
 
 
 def _timeline_section(item, state, ctx, facts):
@@ -705,14 +705,14 @@ def _timeline_section(item, state, ctx, facts):
         else '<p class="empty">Jadwal belum jelas. Periksa pengumuman asli.</p>'
     )
     warning = (
-        '<p class="empty">Ada jadwal yang perlu dikonfirmasi. '
+        '<p class="empty">Jadwal belum pasti. '
         "Periksa pengumuman asli sebelum mendaftar.</p>"
         if state["key"] == "verify" or (state["key"] == "unknown" and events)
         else ""
     )
     notes = facts.get("Jadwal") or []
     notes_html = (
-        '<div class="timeline-notes"><h3>Catatan jadwal dari sumber</h3>'
+        '<div class="timeline-notes"><h3>Rincian jadwal</h3>'
         + _fact_list(notes)
         + "</div>"
         if notes
@@ -875,7 +875,7 @@ def _eligibility_section(item, facts):
         evidence_html = ""
         if evidence_items:
             evidence_html = (
-                f'<details class="evidence"><summary>Bukti ({len(evidence_items)})</summary>'
+                f'<details class="evidence"><summary>Lihat sumber ({len(evidence_items)})</summary>'
                 f'<ul>{"".join(evidence_items)}</ul></details>'
             )
         parts.append(
@@ -884,7 +884,7 @@ def _eligibility_section(item, facts):
         )
     if mentioned:
         parts.append(
-            '<p class="elig-mentioned">Disebut (bukan syarat): '
+            '<p class="elig-mentioned">Prodi disebut, bukan syarat: '
             + _e(", ".join(_clean(m) for m in mentioned))
             + "</p>"
         )
@@ -898,24 +898,24 @@ def _eligibility_section(item, facts):
         remaining = [f for f in prodi_facts if _norm(f["text"]) not in evidence_quotes]
         if remaining:
             parts.append(
-                '<div class="elig-notes"><h3>Catatan prodi dari sumber</h3>'
+                '<div class="elig-notes"><h3>Ketentuan lainnya</h3>'
                 + _fact_list(remaining)
                 + "</div>"
             )
     body = "".join(parts) or '<p class="empty">Belum disebut.</p>'
-    return _section("prodi", "Kelayakan prodi", body)
+    return _section("prodi", "Ketentuan prodi", body)
 
 
 def _berkas_section(facts):
     berkas = facts.get("Berkas") or []
     biaya = facts.get("Biaya") or []
     berkas_html = (
-        _fact_list(berkas) if berkas else '<p class="empty">Belum tercantum.</p>'
+        _fact_list(berkas) if berkas else '<p class="empty">Belum ada informasi.</p>'
     )
     biaya_html = (
         _fact_list(biaya)
         if biaya
-        else '<p class="empty">Belum tercantum; bukan berarti gratis.</p>'
+        else '<p class="empty">Biaya belum diketahui.</p>'
     )
     body = (
         f'<div class="fact-group"><h3>Berkas</h3>{berkas_html}</div>'
@@ -992,7 +992,7 @@ def _history(item, ctx):
     if not rows:
         return ""
     return (
-        f'<details class="history"><summary>Riwayat unggahan ({len(rows)})</summary>'
+        f'<details class="history"><summary>Riwayat pengumuman ({len(rows)})</summary>'
         f'<ul>{"".join(rows)}</ul></details>'
     )
 
@@ -1038,22 +1038,13 @@ def _sources_section(item, ctx, facts):
                 f'<small class="fact-source">{_e(source)}</small></li>'
             )
     provenance = (
-        f'<details class="fact-provenance"><summary>Rincian sumber fakta '
+        f'<details class="fact-provenance"><summary>Sumber informasi '
         f"({len(provenance_rows)})</summary>"
         f'<ul class="fact-list">{"".join(provenance_rows)}</ul></details>'
         if provenance_rows
         else ""
     )
-    method = ""
-    if item.get("guideFacts"):
-        method = METHOD_LABELS.get(
-            str(item.get("guideMethod") or "").casefold(), ""
-        )
-    note = "Data diekstrak otomatis dari sumber publik"
-    if method:
-        note += f" (metode: {method})"
-    note += ". Periksa sumber asli sebelum mendaftar."
-    auto = f'<p class="auto">{_e(note)}</p>'
+    auto = '<p class="auto">Periksa sumber asli sebelum mendaftar.</p>'
     history = _history(item, ctx)
     return _section(
         "sumber",
@@ -1102,7 +1093,7 @@ def detail(item, ctx):
     syarat_body = (
         "".join(syarat_parts)
         if syarat_parts
-        else '<p class="empty">Syarat khusus belum tercantum.</p>'
+        else '<p class="empty">Syarat belum diketahui.</p>'
     )
     syarat = _section("syarat", "Syarat", syarat_body)
     berkas = _berkas_section(facts)

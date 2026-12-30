@@ -15,6 +15,6 @@ class ScheduleConfidenceTest(unittest.TestCase):
         self.assertFalse(_tentative(dict(ev,kind="interview")))
     def test_unknown_status_reason(self):
         state={"key":"unknown","deadline":None,"deadlineAt":None,"starts":None}
-        self.assertIn("Belum ada tanggal",_due_text({},state,{}))
-        self.assertIn("Sebagian jadwal",_due_text({"events":[{"kind":"interview","date":"2027-01-05"}]},state,{}))
-        self.assertIn("beberapa tanggal",_due_text({"events":[{"kind":"registration_close","date":"2027-01-02"},{"kind":"registration_close","date":"2027-01-03"}]},state,{}))
+        self.assertIn("Jadwal belum diketahui",_due_text({},state,{}))
+        self.assertIn("Tenggat pendaftaran belum pasti",_due_text({"events":[{"kind":"interview","date":"2027-01-05"}]},state,{}))
+        self.assertIn("tanggal pendaftaran yang berbeda",_due_text({"events":[{"kind":"registration_close","date":"2027-01-02"},{"kind":"registration_close","date":"2027-01-03"}]},state,{}))

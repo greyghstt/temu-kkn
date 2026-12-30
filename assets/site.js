@@ -724,8 +724,8 @@ const filterNames = {
   prodi: "Prodi",
   period: "Periode",
   faculty: "Fakultas",
-  fit: "Kelayakan",
-  eligibility: "Kelayakan",
+  fit: "Prodi",
+  eligibility: "Ketentuan prodi",
   exact: "Hanya menyebut prodi",
   cluster: "Klaster",
   role: "Divisi",
@@ -735,14 +735,14 @@ const filterNames = {
   range: "Tenggat",
   topic: "Tema",
   apply: "Ada formulir",
-  poster: "Ada kutipan poster",
+  poster: "Ada poster",
   guide: "Ada panduan",
-  read: "Ada kutipan panduan",
-  ai: "Ada kutipan",
+  read: "Ada panduan",
+  ai: "Ada informasi",
   schedule: "Ada jadwal",
   degree: "Jenjang",
   cost: "Biaya",
-  stage: "Status saya",
+  stage: "Status lamaran",
 };
 const fitLabels = {
   required: "Wajib",
@@ -750,14 +750,14 @@ const fitLabels = {
   all: "Terbuka untuk semua",
   unspecified: "Belum disebut",
   unknown: "Tidak diketahui",
-  excluded: "Dikecualikan",
+  excluded: "Tidak diterima",
   explicit: "Prodi disebut",
   mentioned: "Prodi disebut",
   wajib: "Wajib",
   diutamakan: "Diutamakan",
   terbuka: "Terbuka untuk semua",
   belum: "Belum disebut",
-  dikecualikan: "Dikecualikan",
+  dikecualikan: "Tidak diterima",
 };
 function filterLabel(k, x) {
   const name = filterNames[k] || k;
@@ -811,17 +811,17 @@ function eligibilitySummary(i, target) {
     if (rel === "unknown") return label + " tidak diketahui";
     if (rel === "excluded") return label + " dikecualikan";
     if (rel === "mentioned") return "Prodi tertentu: " + label;
-    return label + " belum terkonfirmasi";
+    return label + " belum pasti";
   }
   const parts = [];
   if (e.req.length) parts.push("Wajib: " + shortList(e.req));
   if (e.pref.length) parts.push("Diutamakan: " + shortList(e.pref));
   for (const r of e.scoped) {
     const label = r.scope === "faculty" ? "Fakultas" : r.scope === "cluster" ? "Klaster" : "";
-    if (label) parts.push(({required:"Wajib",preferred:"Diutamakan",excluded:"Dikecualikan"})[r.rule] + ": " + label + " " + r.target.replace(/^(fakultas|klaster) /i,""));
+    if (label) parts.push(({required:"Wajib",preferred:"Diutamakan",excluded:"Tidak diterima"})[r.rule] + ": " + label + " " + r.target.replace(/^(fakultas|klaster) /i,""));
   }
   if (e.all) parts.push("Terbuka untuk semua");
-  if (e.exc.length) parts.push("Dikecualikan: " + shortList(e.exc));
+  if (e.exc.length) parts.push("Tidak diterima: " + shortList(e.exc));
   if (e.unknown) parts.push("Tidak diketahui");
   if (e.unspecified && !parts.length) parts.push("Belum disebut");
   if (!parts.length && e.mentioned.length)
@@ -855,7 +855,7 @@ function entry(i) {
         : "",
     ]
       .filter(Boolean)
-      .join(", ") || "Lokasi belum tertera";
+      .join(", ") || "Lokasi belum diketahui";
   const place = node("small", "place", loc);
   const meta = node("div", "rowmeta");
   const time = node(
@@ -1279,7 +1279,7 @@ function draw(rows, v) {
   const atlasResults = $("#atlasResults");
   if (atlasResults) {
     atlasResults.href = "/?" + url;
-    atlasResults.textContent = "Lihat " + rows.length + " kelompok →";
+    atlasResults.textContent = "Lihat " + rows.length + " tim →";
   }
   if (typeof atlasStories === "function") atlasStories(rows, v);
   const archive = $("#archive"),

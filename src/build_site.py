@@ -40,7 +40,7 @@ def e(s):
 
 def day(s):
     if not s:
-        return "Belum tercantum"
+        return "Belum ada informasi"
     d = date.fromisoformat(s[:10])
     return f"{d.day} {months[d.month - 1]} {d.year}"
 
@@ -112,19 +112,19 @@ def place(i):
         ", ".join(
             filter(None, [a, b if b and b.lower() not in (a or "").lower() else None])
         )
-        or "Lokasi belum tertera"
+        or "Lokasi belum diketahui"
     )
 
 
 def eligibility_summary(i):
     parts = []
-    for key, label in (("requiredPrograms", "Wajib"), ("preferredPrograms", "Diutamakan"), ("excludedPrograms", "Dikecualikan")):
+    for key, label in (("requiredPrograms", "Wajib"), ("preferredPrograms", "Diutamakan"), ("excludedPrograms", "Tidak diterima")):
         values = i.get(key) or []
         if values:
             parts.append(label + ": " + ", ".join(values[:2]) + (" +" + str(len(values)-2) if len(values)>2 else ""))
     for r in i.get("eligibilityRules") or []:
         if r.get("scope") in ("faculty", "cluster") and r.get("target") and r.get("rule") in ("required", "preferred", "excluded"):
-            parts.append({"required":"Wajib","preferred":"Diutamakan","excluded":"Dikecualikan"}[r["rule"]] + ": " + r["target"])
+            parts.append({"required":"Wajib","preferred":"Diutamakan","excluded":"Tidak diterima"}[r["rule"]] + ": " + r["target"])
     if i.get("allPrograms"):
         parts.append("Terbuka untuk semua prodi")
     if not parts and any(r.get("rule") == "unknown" for r in i.get("eligibilityRules") or []):
@@ -181,8 +181,9 @@ def page(route, title, main, view="", canonical=None):
     canon = BASE + (canonical or route) if route != "404.html" else BASE + "/404.html"
     if route != "404.html" and not canonical:
         urls.append(canon)
+    site_context = '<span class="site-context">Ringkasan otomatis, bukan situs resmi UGM.</span>' if view in ("search", "detail") else ""
     target.write_text(
-        f'''<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Temu KKN</title><meta name="description" content="Cari tim KKN-PPM UGM 2027, telusuri lokasi, persyaratan dan jadwal rekrutmen."><link rel="canonical" href="{canon}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/{css}"><script defer src="/assets/{js}"></script></head><body data-view="{view}"><a class="skip" href="#content">Ke isi utama</a><header><div class="wrap top"><a class="brand" href="/">{logo}Temu KKN</a><nav aria-label="Navigasi utama">{nav}</nav><span class="edition">UGM <b>2027</b></span></div></header><main class="wrap" id="content">{main}</main><footer class="wrap"><a href="/tentang/">Tentang Temu KKN</a></footer><div role="status" id="toast"></div></body></html>'''
+        f'''<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Temu KKN</title><meta name="description" content="Cari tim KKN-PPM UGM 2027, telusuri lokasi, persyaratan dan jadwal rekrutmen."><link rel="canonical" href="{canon}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/{css}"><script defer src="/assets/{js}"></script></head><body data-view="{view}"><a class="skip" href="#content">Ke isi utama</a><header><div class="wrap top"><a class="brand" href="/">{logo}Temu KKN</a><nav aria-label="Navigasi utama">{nav}</nav><span class="edition">UGM <b>2027</b></span></div></header><main class="wrap" id="content">{main}</main><footer class="wrap"><a href="/tentang/">Tentang &amp; sumber</a>{site_context}</footer><div role="status" id="toast"></div></body></html>'''
     )
 
 
@@ -205,11 +206,11 @@ def field(k, label, values, first=None):
 def filters():
     # Legacy filter dialog kept for the Saved view until D2b.
     return f"""<dialog id="filters" aria-labelledby="fh"><div class="dialogHead"><h2 id="fh">Filter tim</h2><button data-close aria-label="Tutup">×</button></div><div class="scroll">
- <label>Program studi<input id="prodi" list="programs" placeholder="Contoh: ELINS" type="search"></label><datalist id="programs">{"".join(f'<option value="{e(x["name"])}" data-faculty="{e(x["faculty"])}" data-degree="{e(x["degree"])}" data-aliases="{e("|".join(x["aliases"]))}">{e(", ".join(x["aliases"]))}</option>' for x in CATALOG)}</datalist>
+ <label>Program studi<input id="prodi" list="programs" placeholder="Cari prodi" type="search"></label><datalist id="programs">{"".join(f'<option value="{e(x["name"])}" data-faculty="{e(x["faculty"])}" data-degree="{e(x["degree"])}" data-aliases="{e("|".join(x["aliases"]))}">{e(", ".join(x["aliases"]))}</option>' for x in CATALOG)}</datalist>
  {option("period","Periode",[str(i["period"]) for i in items if i["period"]])}
  {option("faculty","Fakultas atau sekolah",[x["faculty"] for x in CATALOG])}
- <label>Kecocokan prodi<select id="fit"><option value="">Semua kecocokan</option><option value="explicit">Prodi disebut</option><option value="preferred">Diutamakan</option><option value="all">Semua prodi</option><option value="unknown">Belum jelas</option><option value="excluded">Dikecualikan</option></select></label>
- <label class="tick"><input type="checkbox" id="exact"> Hanya yang menyebut prodi ini</label>
+ <label>Kecocokan prodi<select id="fit"><option value="">Semua kecocokan</option><option value="explicit">Prodi disebut</option><option value="preferred">Diutamakan</option><option value="all">Semua prodi</option><option value="unknown">Belum jelas</option><option value="excluded">Tidak diterima</option></select></label>
+ <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
  {option("cluster", "Klaster", [v for i in items for v in i["clusters"]])}
  {option("role", "Divisi", [v for i in items for v in i["roles"]])}
  <label>Kota, kabupaten, atau desa<input type="search" id="area" placeholder="Contoh: Tabanan"></label>
@@ -217,7 +218,7 @@ def filters():
  {option("kind", "Jenis pengumuman", [i["kindLabel"] for i in items])}
  {option("range", "Tenggat", ["Hari ini", "3 hari", "7 hari"])}
  {option("topic", "Tema program", [i.get("theme") for i in items])}
- {"".join(f'<label class="tick"><input id="{k}" type="checkbox"> {v}</label>' for k, v in [("apply", "Ada tautan daftar"), ("poster", "Ada kutipan poster"), ("guide", "Ada panduan"), ("read", "Ada kutipan panduan"), ("ai", "Kutipan")])}</div>
+ {"".join(f'<label class="tick"><input id="{k}" type="checkbox"> {v}</label>' for k, v in [("apply", "Ada formulir pendaftaran"), ("poster", "Ada kutipan poster"), ("guide", "Ada panduan"), ("read", "Ada kutipan panduan"), ("ai", "Kutipan")])}</div>
  <div class="dialogFoot"><button id="reset">Reset</button><button class="primary" id="done" data-close>Tampilkan hasil</button></div></dialog>"""
 
 
@@ -238,14 +239,14 @@ def filters_home():
    {option("cluster", "Klaster", [v for i in items for v in i["clusters"]])}
    {option("degree", "Jenjang", ["S1", "D4"])}
   </fieldset>
-  <fieldset class="filter-group" id="eligibility"><legend>Kelayakan prodi</legend>
+  <fieldset class="filter-group" id="eligibility"><legend>Ketentuan prodi</legend>
    <label class="tick"><input type="checkbox" name="eligibility" value="required"> Wajib</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="preferred"> Diutamakan</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="all"> Terbuka untuk semua</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="unspecified"> Belum disebut</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="unknown"> Tidak diketahui</label>
-   <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Dikecualikan</label>
-   <label class="tick"><input type="checkbox" id="exact"> Hanya yang menyebut prodi ini</label>
+   <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Tidak diterima</label>
+   <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
   </fieldset>
   <fieldset class="filter-group"><legend>Periode</legend>
    {option("period", "Periode", [str(i["period"]) for i in items if i["period"]])}
@@ -270,7 +271,7 @@ def filters_home():
    <label class="tick"><input type="checkbox" id="schedule"> Ada jadwal</label>
   </fieldset>
   <fieldset class="filter-group"><legend>Formulir</legend>
-   <label class="tick"><input type="checkbox" id="apply"> Ada tautan daftar</label>
+   <label class="tick"><input type="checkbox" id="apply"> Ada formulir pendaftaran</label>
   </fieldset>
  </div>
  <div class="dialogFoot"><button type="button" data-close>Batalkan</button><button type="button" id="reset">Reset semua</button><button type="button" class="primary" id="done" data-close>Tampilkan hasil</button></div>
@@ -285,7 +286,7 @@ def toolbar_home():
     return f"""<div class="toolbar">
  <label class="search">{icon("search")}<input type="search" id="q" aria-label="Cari tim" placeholder="Cari tim, prodi, atau daerah"></label>
  {field("province", "Provinsi", [i["province"] or "Belum terpetakan" for i in items], "Semua provinsi")}
- <label class="field field-prodi"><span>Prodi</span><input id="prodi" list="programs" placeholder="Contoh: ELINS" type="search" autocomplete="off"></label>
+ <label class="field field-prodi"><span>Program studi</span><input id="prodi" list="programs" placeholder="Cari prodi" type="search" autocomplete="off"></label>
  <button type="button" id="toggle" aria-haspopup="dialog" aria-controls="filters">{icon("filter")} Filter</button>
  </div>
  <datalist id="programs">{datalist}</datalist>"""
@@ -501,7 +502,7 @@ if __name__ == "__main__":
     page(
         "/tentang/",
         "Sumber",
-        f"""<section class="paper about"><h1>Data dan sumber</h1><p>Temu KKN adalah direktori independen dari pengumuman <a href="https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D">Biro Jodoh KKN-PPM UGM</a>. Bukan situs resmi UGM.</p><h2>Cakupan</h2><p>Direktori dan atlas memuat angkatan 2027 yang teridentifikasi dari arsip. Pengumuman berulang dikelompokkan. Tanggal, persyaratan, dan lokasi diekstrak otomatis. Jam kosong perlu dikonfirmasi. Kutipan dapat berasal dari OCR atau transkripsi visual. Periksa panduan asli sebelum mendaftar.</p><p>Peta menunjukkan provinsi, bukan koordinat desa. Batas disederhanakan dari <a href="https://github.com/ardian28/GeoJson-Indonesia-38-Provinsi">Ardian Saputra Hasibuan, sumber BIG</a> · <a href="/assets/legal/provinces.txt">Lisensi MIT</a>.</p><h2>Privasi</h2><p>Tim dan status lamaran tersimpan di browser ini. Mengubah status tidak mengirim formulir. Sampaikan koreksi kepada pengelola saluran sumber.</p></section>""",
+        f"""<section class="paper about"><h1>Data dan sumber</h1><p>Temu KKN merangkum pengumuman <a href="https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D">Biro Jodoh KKN-PPM UGM</a>. Bukan situs resmi UGM.</p><h2>Data</h2><p>Data 2027 dikumpulkan otomatis dari pesan, poster, dan panduan. Pengumuman dari tim yang sama digabung. Periksa sumber asli sebelum mendaftar, terutama jika jadwal belum pasti.</p><p>Peta menunjukkan provinsi, bukan titik lokasi desa. Batas disederhanakan dari <a href="https://github.com/ardian28/GeoJson-Indonesia-38-Provinsi">Ardian Saputra Hasibuan, sumber BIG</a> · <a href="/assets/legal/provinces.txt">Lisensi MIT</a>.</p><h2>Privasi</h2><p>Tim, status, dan catatan disimpan di browser ini. Tidak ada akun atau pengiriman formulir dari Temu KKN.</p></section>""",
     )
     page(
         "404.html",

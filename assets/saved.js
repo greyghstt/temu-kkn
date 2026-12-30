@@ -45,7 +45,7 @@
   };
   const fmt = (s) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
-    return m ? +m[3] + " " + MONTHS[+m[2] - 1] + " " + m[1] : s || "belum tercantum";
+    return m ? +m[3] + " " + MONTHS[+m[2] - 1] + " " + m[1] : s || "belum diketahui";
   };
   const todayIso = () => new Date(Date.now() + 25200000).toISOString().slice(0, 10);
   const addDays = (iso, n) => {
@@ -367,7 +367,7 @@
     if (req.length) parts.push("Wajib: " + short(req));
     if (pref.length) parts.push("Diutamakan: " + short(pref));
     if (all) parts.push("Terbuka untuk semua");
-    if (exc.length) parts.push("Dikecualikan: " + short(exc));
+    if (exc.length) parts.push("Tidak diterima: " + short(exc));
     if (unknown) parts.push("Tidak diketahui");
     if (unspecified && !parts.length) parts.push("Belum disebut");
     if (!parts.length && mentioned.length) parts.push("Prodi tertentu: " + short(mentioned));
@@ -391,13 +391,13 @@
   };
   const docsText = (i) => {
     const d = i.documents || i.requirements || i.berkas;
-    if (Array.isArray(d)) return d.filter(Boolean).join(", ") || "Belum tercantum";
+    if (Array.isArray(d)) return d.filter(Boolean).join(", ") || "Belum ada informasi";
     if (typeof d === "string" && d.trim()) return d.trim();
     if (i.guideUrl) return "Panduan tersedia";
-    return "Belum tercantum";
+    return "Belum ada informasi";
   };
   const deadlineCompare = (i) => {
-    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : "Belum tercantum";
+    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : "Belum ada informasi";
     let s = fmt(i.deadline);
     if (i.deadlineAt) s += " · " + String(i.deadlineAt).slice(11, 16) + " WIB";
     return s;
@@ -433,7 +433,7 @@
     }
     let x = e.querySelector(".saved-change");
     const text = f
-      ? "Tenggat berubah: " + fmt(f) + " → " + (c ? fmt(c) : "belum tercantum")
+      ? "Tenggat berubah: " + fmt(f) + " → " + (c ? fmt(c) : "belum diketahui")
       : "";
     if (text) {
       if (!x) {
@@ -466,14 +466,14 @@
     const t = team(id);
     const extra = mk("div", "saved-extra");
     const d = mk("details", "saved-more");
-    d.append(mk("summary", "", "Catatan & daftar pribadi"));
+    d.append(mk("summary", "", "Catatan & berkas"));
     const f = mk("div", "saved-fields");
     const nl = mk("label", "saved-note");
     nl.append("Catatan");
     const ta = mk("textarea");
     ta.rows = 2;
     ta.maxLength = 500;
-    ta.placeholder = "Catatan singkat (hanya di browser ini)";
+    ta.placeholder = "Tulis catatan";
     ta.dataset.n = id;
     ta.value = t.note;
     nl.append(ta);
@@ -524,7 +524,7 @@
     const loc =
       [i.location, i.province && !String(i.location || "").toLowerCase().includes(String(i.province).toLowerCase()) ? i.province : ""]
         .filter(Boolean)
-        .join(", ") || "Lokasi belum tertera";
+        .join(", ") || "Lokasi belum diketahui";
     const place = mk("small", "place", loc);
     const metaRow = mk("div", "rowmeta");
     metaRow.append(
@@ -563,7 +563,7 @@
     rm.setAttribute("aria-label", "Hapus tim arsip dari tersimpan");
     rm.setAttribute("aria-pressed", "true");
     head.append(rm);
-    e.append(head, mk("p", "place", "Data tim tidak lagi tersedia di direktori."));
+    e.append(head, mk("p", "place", "Tim tidak lagi tersedia."));
     const stage = mk("select", "stage");
     for (const s of STAGES) stage.add(new Option(s, s));
     stage.dataset.orphan = "1";
@@ -574,14 +574,14 @@
     const t = team(id);
     const extra = mk("div", "saved-extra");
     const d = mk("details", "saved-more");
-    d.append(mk("summary", "", "Catatan & daftar pribadi"));
+    d.append(mk("summary", "", "Catatan & berkas"));
     const f = mk("div", "saved-fields");
     const nl = mk("label", "saved-note");
     nl.append("Catatan");
     const ta = mk("textarea");
     ta.rows = 2;
     ta.maxLength = 500;
-    ta.placeholder = "Catatan singkat (hanya di browser ini)";
+    ta.placeholder = "Tulis catatan";
     ta.dataset.n = id;
     ta.value = t.note;
     nl.append(ta);
@@ -642,10 +642,10 @@
     stats.append(
       stat(ids.length, "Tim tersimpan"),
       stat(readyCount, "Berkas siap"),
-      stat(near, "Tenggat ≤7 hari"),
+      stat(near, "Tenggat 7 hari"),
     );
     const progBox = mk("div", "saved-progress");
-    progBox.append(mk("h2", "", "Progres lamaran"));
+    progBox.append(mk("h2", "", "Status lamaran"));
     const ol = mk("ol", "saved-stage-list");
     for (const s of STAGES) {
       const li = mk("li", stageCounts[s] ? "has" : "");
@@ -667,7 +667,6 @@
       stats,
       progBox,
       foot,
-      mk("p", "saved-privacy-note", "Tersimpan hanya di browser ini. Tidak ada akun atau sinkronisasi."),
     );
   };
 
@@ -801,12 +800,12 @@
           (i) =>
             [i.location, i.province && !String(i.location || "").toLowerCase().includes(String(i.province).toLowerCase()) ? i.province : ""]
               .filter(Boolean)
-              .join(", ") || "Belum tertera",
+              .join(", ") || "Belum diketahui",
         ],
-        ["Periode", (i) => (i.period ? "Periode " + i.period : "Belum tercantum")],
-        ["Kelayakan", (i) => eligSummary(i)],
+        ["Periode", (i) => (i.period ? "Periode " + i.period : "Belum ada informasi")],
+        ["Ketentuan prodi", (i) => eligSummary(i)],
         ["Biaya", (i) => costText(i)],
-        ["Divisi", (i) => (i.roles || []).join(", ") || "Belum tercantum"],
+        ["Divisi", (i) => (i.roles || []).join(", ") || "Belum ada informasi"],
         ["Tenggat", (i) => deadlineCompare(i)],
         ["Dokumen", (i) => docsText(i)],
         ["Status", (i) => STATES[i.status] || "Cek jadwal"],
@@ -850,7 +849,7 @@
     const box = mk("div", "saved-empty-state");
     box.append(
       mk("h3", "", "Belum ada tim tersimpan"),
-      mk("p", "", "Simpan tim dari direktori untuk membandingkan pilihan dan mencatat progres di browser ini."),
+      mk("p", "", "Simpan tim yang menarik untuk dibandingkan nanti."),
     );
     const a = mk("a", "primary", "Cari tim");
     a.href = "/";

@@ -47,3 +47,11 @@ Build kini menghasilkan snapshot SQLite privat mode 0600 di luar webroot, dengan
 ## Shift-left document processing
 
 The tool-free `engine/deploy/document_pipeline.py` uses digest-bound local evidence and bounded AI batches via the configured OpenCode provider. Local and AI coverage are separate. Keep cache private; use the source-hash and quotation validation before publishing. The consolidated database schema 2 adds document_processing and schedule_events. Never treat a partial model result as complete, bypass provider cooldown, or publish raw source archives.
+
+### UI regression tests
+
+The program picker uses the public program catalog and supports name, abbreviation,
+faculty, and degree search. Native selects have a richer picker in supported
+browsers and retain the system picker otherwise. Set `KKN_MODULES` to a directory
+with Playwright and @axe-core/playwright and run `node tests/browser/controls.cjs <origin>`
+against a served test build. No private data is needed.

@@ -84,9 +84,9 @@
     if (!metrics) return;
     metrics.replaceChildren();
     const values = [
-      ["Tim terdata", rows.length],
+      ["Jumlah tim", rows.length],
       ["Rekrutmen dibuka", rows.filter(i => i.status === "open").length],
-      ["Provinsi terwakili", countBy(rows, i => i.province).length],
+      ["Jumlah provinsi", countBy(rows, i => i.province).length],
       ["Tenggat diketahui", rows.filter(i => i.deadline).length],
     ];
     for (const [label, n] of values) {
@@ -101,12 +101,11 @@
     if (!el) return;
     if (!rows.length) {
       el.textContent =
-        "Tidak ada tim pada filter ini. Longgarkan periode, status, atau provinsi.";
+        "Tidak ada tim. Coba ubah filter.";
       return;
     }
     const mapped = rows.filter(i => i.province).length;
-    el.textContent = mapped + " tim memiliki provinsi yang teridentifikasi. " +
-      (rows.length - mapped) + " belum terpetakan. Data berdasarkan pengumuman yang terarsip, bukan daftar resmi seluruh unit UGM.";
+    el.textContent = mapped + " dari " + rows.length + " tim memiliki informasi provinsi. Berdasarkan pengumuman, bukan data resmi UGM.";
   }
 
   function renderLegend(totals, maxCount, selected) {
@@ -138,7 +137,7 @@
       ? selected +
         " · " +
         (totals.get(selected) || 0) +
-        " tim unik"
+        " tim"
       : "Ukuran lingkaran menunjukkan jumlah tim per provinsi.";
     legend.append(readout);
   }
@@ -154,7 +153,7 @@
         node(
           "p",
           "panelNote",
-          "Klik atau fokus pada peta, atau pilih dari daftar provinsi. Tim tanpa provinsi dipisahkan sebagai “Belum terpetakan”.",
+          "Pilih pada peta atau daftar provinsi.",
         ),
       );
       const unmapped = totals.get(MISSING) || 0;
@@ -172,7 +171,7 @@
     panel.append(node("h2", "", selected));
     const stats = node("div", "panelStats");
     stats.append(
-      node("span", "", count + " tim unik"),
+      node("span", "", count + " tim"),
       node("span", "", rows.filter(i => i.status === "open").length + " dibuka"),
     );
     panel.append(stats);
@@ -181,7 +180,7 @@
         node(
           "p",
           "panelNote",
-          "Tim tanpa provinsi yang valid tidak dipetakan ke provinsi mana pun.",
+          "Lokasi provinsi belum diketahui.",
         ),
       );
     } else {
@@ -252,13 +251,13 @@
         name +
         ": " +
         (totals.get(name) || 0) +
-        " tim terdata";
+        " tim";
       const readout = () => $("#legendReadout");
       const restore = () => {
         const r = readout();
         if (!r) return;
         r.textContent = v.province
-          ? v.province + " · " + (totals.get(v.province) || 0) + " tim unik"
+          ? v.province + " · " + (totals.get(v.province) || 0) + " tim"
           : "Ukuran lingkaran menunjukkan jumlah tim per provinsi.";
       };
       for (const g of shapes) {
@@ -362,7 +361,7 @@
         name +
           ": " +
           count +
-          " tim terdata",
+          " tim",
       );
       b.append(node("span", "rankName", name), node("b", "", String(count)));
       ranking.append(b);
@@ -379,7 +378,8 @@
   function story(title, note) {
     const section = node("section", "atlasStory");
     const head = node("div", "storyHead");
-    head.append(node("h2", "", title), node("p", "storyNote", note));
+    head.append(node("h2", "", title));
+    if (note) head.append(node("p", "storyNote", note));
     section.append(head);
     return section;
   }
@@ -416,14 +416,14 @@
       b.dataset.period = period;
       b.setAttribute("aria-pressed", v.period === period ? "true" : "false");
       b.disabled = !Array.from($("#period").options).some(o => o.value === period);
-      b.append(node("span", "periodName", "Periode " + period), node("strong", "periodMonths", months), node("span","periodCount",n + " tim terdata"));
+      b.append(node("span", "periodName", "Periode " + period), node("strong", "periodMonths", months), node("span","periodCount",n + " tim"));
       box.append(b);
     }
     const n = scoped.filter(i => !i.period || !["1","2","3","4"].includes(String(i.period))).length;
-    unknown.textContent = n ? n + " tim belum memiliki periode yang teridentifikasi." : "";
+    unknown.textContent = n ? n + " tim belum memiliki informasi periode." : "";
   }
   function statusStory(counts, statuses, v, total) {
-    const section = story("Status rekrutmen", "Seluruh tim pada wilayah dan periode yang dipilih.");
+    const section = story("Status rekrutmen", "");
     const grid = node("div", "atlasStateGrid");
     for (const [label, value] of counts) {
       const key = statuses.find(s => s[0] === label)[1];
@@ -448,9 +448,9 @@
     const stateCounts = statuses.map(([label,key]) => [label, base.filter(i => i.status === key).length]);
     box.replaceChildren(
       statusStory(stateCounts, statuses, v, base.length),
-      bars("Klaster tercantum", rows.filter(i => i.clusters?.length).length + " tim menyebut klaster. Satu tim dapat mencantumkan lebih dari satu klaster.", clusters, label => scopeLink(v,currentTab,{cluster:label})),
-      bars("Prodi diutamakan", rows.filter(i => i.preferredPrograms?.length).length + " tim menyebut prodi yang diutamakan. Bukan jumlah kursi atau syarat wajib.", preferred, null),
-      bars("Divisi tercantum", rows.filter(i => i.roles?.length).length + " tim menyebut divisi. Angka bukan jumlah lowongan yang masih tersedia.", roles, label => scopeLink(v,currentTab,{role:label}))
+      bars("Kebutuhan klaster", rows.filter(i => i.clusters?.length).length + " tim menyebut klaster", clusters, label => scopeLink(v,currentTab,{cluster:label})),
+      bars("Prodi diutamakan", rows.filter(i => i.preferredPrograms?.length).length + " tim menyebut prodi prioritas", preferred, null),
+      bars("Divisi yang disebut", rows.filter(i => i.roles?.length).length + " tim menyebut divisi", roles, label => scopeLink(v,currentTab,{role:label}))
     );
   }
   function renderSchedule(rows, v, currentTab) {
@@ -459,15 +459,14 @@
     const known = rows.filter(i => i.deadline).length;
     const partial = rows.filter(i => !i.deadline && i.events?.length).length;
     const missing = rows.length-known-partial;
-    const title = node("h2", "", "Kelengkapan jadwal pendaftaran");
+    const title = node("h2", "", "Jadwal pendaftaran");
     title.id = "atlasScheduleTitle";
     const grid = node("div","scheduleGroups");
-    for (const [n,label] of [[known,"Tenggat tercatat"],[partial,"Ada acara, tenggat belum pasti"],[missing,"Belum ada tanggal terstruktur"]]) {
+    for (const [n,label] of [[known,"Tenggat diketahui"],[partial,"Tenggat belum pasti"],[missing,"Jadwal belum diketahui"]]) {
       const el = node("div","scheduleGroup");
       el.append(node("strong","",String(n)),node("span","",label));grid.append(el);
     }
-    const note = node("p","storyNote","Tanggal yang belum pasti tidak dianggap sebagai tenggat pendaftaran.");
-    box.replaceChildren(title,grid,note,link("Buka agenda →","/tenggat/"));
+    box.replaceChildren(title,grid,link("Buka agenda →","/tenggat/"));
   }
 
   function populateKinds(rows, history) {
@@ -673,7 +672,7 @@
     if (atlasResults) {
       atlasResults.href = "/?" + url.toString();
       atlasResults.textContent =
-        "Lihat " + rows.length + " tim di direktori →";
+        "Lihat " + rows.length + " tim →";
     }
 
     renderPeriods(allItems, v, currentTab);

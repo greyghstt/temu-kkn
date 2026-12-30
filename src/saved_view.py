@@ -28,7 +28,7 @@ def render(ctx):
     provinces = [i["province"] or "Belum terpetakan" for i in items]
     return f"""<div class="heading mast saved-heading">
  <div><h1>Tersimpan</h1></div>
- <small class="saved-privacy">Hanya di browser ini</small>
+ <small class="saved-privacy">Disimpan di browser ini</small>
 </div>
 <div class="saved-dashboard">
  <section class="saved-summary" id="savedSummary" aria-label="Ringkasan tersimpan"></section>
@@ -36,14 +36,14 @@ def render(ctx):
   <div class="toolbar">
    <label class="search">{icon("search")}<input type="search" id="q" aria-label="Cari tim tersimpan" placeholder="Cari tim, prodi, atau daerah"></label>
    {field("province", "Provinsi", provinces, "Semua provinsi")}
-   <label class="field field-prodi"><span>Prodi</span><input id="prodi" list="programs" placeholder="Contoh: ELINS" type="search" autocomplete="off"></label>
+   <label class="field field-prodi"><span>Program studi</span><input id="prodi" list="programs" placeholder="Cari prodi" type="search" autocomplete="off"></label>
    <button type="button" id="toggle" aria-haspopup="dialog" aria-controls="filters">{icon("filter")} Filter</button>
   </div>
   <datalist id="programs">{datalist}</datalist>
   <div id="chips"></div>
   <div class="statuses" id="statuses" role="group" aria-label="Status rekrutmen"></div>
   <div class="saved-controls-row">
-   <label class="tracker">Status saya <select id="stage"><option value="">Semua status</option></select></label>
+   <label class="tracker">Status lamaran <select id="stage"><option value="">Semua status</option></select></label>
   </div>
  </div>
  <div id="compare" class="comparison"></div>
@@ -62,14 +62,14 @@ def render(ctx):
     {option("cluster", "Klaster", [v for i in items for v in i["clusters"]])}
     {option("degree", "Jenjang", ["S1", "D4"])}
    </fieldset>
-   <fieldset class="filter-group" id="eligibility"><legend>Kelayakan prodi</legend>
+   <fieldset class="filter-group" id="eligibility"><legend>Ketentuan prodi</legend>
     <label class="tick"><input type="checkbox" name="eligibility" value="required"> Wajib</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="preferred"> Diutamakan</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="all"> Terbuka untuk semua</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="unspecified"> Belum disebut</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="unknown"> Tidak diketahui</label>
-    <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Dikecualikan</label>
-    <label class="tick"><input type="checkbox" id="exact"> Hanya yang menyebut prodi ini</label>
+    <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Tidak diterima</label>
+    <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
    </fieldset>
    <fieldset class="filter-group"><legend>Periode</legend>
     {option("period", "Periode", [str(i["period"]) for i in items if i["period"]])}
@@ -89,12 +89,12 @@ def render(ctx):
     {option("topic", "Isi panduan", [v for i in items for v in i["topics"]])}
     <label class="tick"><input type="checkbox" id="cost"> Ada biaya</label>
    </fieldset>
-   <fieldset class="filter-group"><legend>Dokumen dan kutipan</legend>
+   <fieldset class="filter-group"><legend>Panduan dan jadwal</legend>
      <label class="tick"><input type="checkbox" id="guide"> Ada panduan</label>
       <label class="tick"><input type="checkbox" id="schedule"> Ada jadwal</label>
    </fieldset>
    <fieldset class="filter-group"><legend>Formulir</legend>
-    <label class="tick"><input type="checkbox" id="apply"> Ada tautan daftar</label>
+    <label class="tick"><input type="checkbox" id="apply"> Ada formulir pendaftaran</label>
    </fieldset>
   </div>
   <div class="dialogFoot"><button type="button" data-close>Batalkan</button><button type="button" id="reset">Reset semua</button><button type="button" class="primary" id="done" data-close>Tampilkan hasil</button></div>
