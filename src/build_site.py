@@ -193,7 +193,7 @@ def page(route, title, main, view="", canonical=None):
     canon = BASE + (canonical or route) if route != "404.html" else BASE + "/404.html"
     if route != "404.html" and not canonical:
         urls.append(canon)
-    tab_title = "Temu KKN — Cari tim" if route == "/" else f"{title} | Temu KKN"
+    tab_title = "Temu KKN" if route == "/" else f"{title} | Temu KKN"
     target.write_text(
         f'''<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(tab_title)}</title><meta name="description" content="Cari tim KKN-PPM UGM 2027, telusuri lokasi, persyaratan dan jadwal rekrutmen."><link rel="canonical" href="{canon}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/{css}"><script defer src="/assets/{js}"></script></head><body data-view="{view}"><a class="skip" href="#content">Ke isi utama</a><header><div class="wrap top"><a class="brand" href="/">{logo}Temu KKN</a><nav aria-label="Navigasi utama">{nav}</nav></div></header><main class="wrap" id="content">{main}</main><footer class="wrap"><a href="/tentang/">Tentang Temu KKN</a></footer><div role="status" id="toast"></div></body></html>'''
     )

@@ -814,7 +814,7 @@
         ["Tahap", (i) => (STAGES.includes(prog[canon(i.id)]) ? prog[canon(i.id)] : STAGES[0])],
       ];
       for (const [label, fn] of rowsDef) {
-        const vals = selected.map((i) => String(fn(i) || "—"));
+        const vals = selected.map((i) => String(fn(i) || "-"));
         const diff = new Set(vals).size > 1;
         const tr = mk("tr", diff ? "is-diff" : "is-same");
         const th = mk("th", "", label);
@@ -861,7 +861,7 @@
 
   const renderTemporaryList = () => {
     if (!blocked || !memSaved.length) return;
-    const label = mk("p", "saved-temp-label", "Daftar sementara — penyimpanan browser diblokir.");
+    const label = mk("p", "saved-temp-label", "Daftar sementara (penyimpanan browser diblokir).");
     const cards = [];
     for (const raw of memSaved) {
       const id = canon(raw);

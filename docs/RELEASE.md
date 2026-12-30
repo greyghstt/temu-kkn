@@ -22,3 +22,6 @@ Atlas menghitung kebutuhan klaster/divisi dari aturan eksplisit, prodi yang diut
 
 ### Atlas ringkas
 Sesuai evaluasi pengguna, Atlas hanya menampilkan tiga angka utama (jumlah tim, rekrutmen dibuka, provinsi), peta, daftar provinsi, periode, tenggat terdekat, dan arsip. Panel statistik status, klaster, prodi, dan divisi ditiadakan karena mengulang atau kurang relevan. Filter status dan data akademik di direktori tetap tersedia. QA browser memastikan panel lama tidak ada, tiga metrik tetap sejajar pada desktop/mobile, dan filter kontak langsung tetap berfungsi.
+
+### Judul tab dan tanda baca
+Judul tab beranda cukup Temu KKN; halaman lain mempertahankan nama halaman dan merek. Teks antarmuka tidak menggunakan em dash. Teks pengumuman asli dan aturan ekstraksi tetap utuh.

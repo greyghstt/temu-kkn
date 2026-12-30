@@ -983,7 +983,7 @@ function compare(rows) {
   })) {
     const tr = node("tr");
     tr.append(node("th", "", k));
-    for (const i of selected) tr.append(node("td", "", fn(i) || "—"));
+    for (const i of selected) tr.append(node("td", "", fn(i) || "-"));
     table.append(tr);
   }
   sc.tabIndex = 0;
@@ -1323,7 +1323,7 @@ function draw(rows, v) {
     )) {
       const r = link("", path(i), "record");
       r.append(
-        node("span", "", i.publishedAt?.slice(0, 10) || "—"),
+        node("span", "", i.publishedAt?.slice(0, 10) || "-"),
         node(
           "b",
           "",
@@ -1332,9 +1332,9 @@ function draw(rows, v) {
               ? " · " + i.repeatCount + " kali"
               : " · " + i.kindLabel),
         ),
-        node("span", "", i.province || "—"),
+        node("span", "", i.province || "-"),
         node("span", "", states[scopeMap.get(i.latestId)?.status] || ""),
-        node("span", "", i.deadline || "—"),
+        node("span", "", i.deadline || "-"),
       );
       archive.append(r);
     }

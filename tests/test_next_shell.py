@@ -72,7 +72,7 @@ class NextShellTest(unittest.TestCase):
         self.assertNotIn("Direktori independen", html)
         self.assertNotIn("bukan situs resmi UGM", html)
         self.assertNotIn('class="edition"', html)
-        self.assertIn("<title>Temu KKN — Cari tim</title>", html)
+        self.assertIn("<title>Temu KKN</title>", html)
         self.assertNotIn("data otomatis", html)
         self.assertIn('<footer class="wrap"><a href="/tentang/">Tentang Temu KKN</a></footer>', html)
         self.assertIn("1 tim dan peluang KKN-PPM UGM 2027", html)

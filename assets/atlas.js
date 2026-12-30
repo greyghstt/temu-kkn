@@ -44,11 +44,11 @@
     fmtIso(iso, { day: "numeric", month: "short", year: "numeric" });
   const dateValue = (value) => {
     const iso = wibDate(value) || String(value || "").slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? longDate(iso) : "—";
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? longDate(iso) : "-";
   };
   const dateTimeValue = (value) => {
     const iso = wibDate(value);
-    if (!iso) return "—";
+    if (!iso) return "-";
     const time = wibTime(value);
     return longDate(iso) + (time ? " · " + time + " WIB" : "");
   };
@@ -517,9 +517,9 @@
       const deadlineEl = node("span", "recDeadline");
       deadlineEl.append(
         node("small", "", "Tenggat"),
-        node("span", "", item.deadline ? dateValue(item.deadline) : "—"),
+        node("span", "", item.deadline ? dateValue(item.deadline) : "-"),
       );
-      const kindEl = node("span", "recKind", item.kindLabel || "—");
+      const kindEl = node("span", "recKind", item.kindLabel || "-");
       r.append(dateEl, titleEl, provEl, statusEl, deadlineEl, kindEl);
       archive.append(r);
     }
