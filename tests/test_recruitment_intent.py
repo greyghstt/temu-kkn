@@ -77,3 +77,11 @@ class RecruitmentIntent(unittest.TestCase):
             ambiguous=dict(item,status="unknown",deadline=None,guideFacts=[],timelineFacts=[])
             archive_schedule_facts(root,[ambiguous],now)
             self.assertEqual(ambiguous["timelineFacts"],[])
+
+    def test_teaser_missing_period_in_same_precise_location(self):
+        formal={"id":"a","title":"Tim Teluk Damai","year":2027,"period":2,"province":"Jawa Timur","location":"Kecamatan Teluk, Kabupaten Damai, Provinsi Jawa Timur","kind":"recruitment","status":"closed","publishedAt":"2026-12-24","deadline":"2026-12-24","recruitmentMode":"scheduled"}
+        teaser=dict(formal,id="b",period=None,status="future",deadline=None,publishedAt="2026-12-19",location="Kec. Teluk, Kab. Damai, Prov. Jawa Timur",recruitmentMode="upcoming")
+        result=merge_groups({"a":[dict(formal)],"b":[dict(teaser)]})
+        self.assertEqual(len(result),1);self.assertEqual(result["a"][0]["status"],"closed")
+        self.assertEqual(len(merge_groups({"a":[dict(formal)],"b":[dict(teaser,location="Jawa Timur")]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(formal)],"b":[dict(teaser,period=4)]})),2)

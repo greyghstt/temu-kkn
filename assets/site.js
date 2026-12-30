@@ -10,9 +10,9 @@ const key = "indeks-kkn-tersimpan",
   params = new URLSearchParams(location.search);
 const states = {
   open: "Dibuka",
-  future: "Segera buka",
+  future: "Akan dibuka",
   contact: "Kontak langsung",
-  info: "Info tim",
+  info: "Pengumuman tim",
   unknown: "Cek jadwal",
   closed: "Ditutup",
   all: "Semua",
@@ -223,7 +223,7 @@ function expiry() {
   for (const box of all("[data-start-date]")) {
     if (
       Date.now() >= Date.parse(box.dataset.startDate + "T00:00:00+07:00") &&
-      box.querySelector(".due b")?.textContent === "Segera buka"
+      box.querySelector(".due b")?.textContent === "Akan dibuka"
     ) {
       box.querySelector(".due b").textContent = "Periksa pembukaan";
     }
@@ -234,7 +234,7 @@ function expiry() {
       box.querySelector(".due")
     ) {
       if (
-        ["Dibuka", "Periksa pembukaan", "Segera buka"].includes(
+        ["Dibuka", "Periksa pembukaan", "Akan dibuka"].includes(
           box.querySelector(".due b").textContent,
         )
       ) {
@@ -812,7 +812,7 @@ function eligibilitySummary(i, target) {
     if (rel === "unspecified") return label + " belum disebut";
     if (rel === "unknown") return label + " tidak diketahui";
     if (rel === "excluded") return label + " dikecualikan";
-    if (rel === "mentioned") return "Prodi tertentu: " + label;
+    if (rel === "mentioned") return label + " disebut, belum tentu menjadi syarat";
     return label + " belum pasti";
   }
   return eligibilityRows(i).map(([label, value]) => label ? label + ": " + value : value).join(" · ");
@@ -831,7 +831,6 @@ function eligibilityRows(i) {
     }
     if(values.length)rows.push([label,values.join(" · ")]);
   }
-  if (!rows.length && e.mentioned.length) rows.push(["Prodi tertentu",shortList(e.mentioned)]);
   if (!rows.length) rows.push(["",e.unknown?"Ketentuan prodi belum diketahui":"Ketentuan prodi belum disebut"]);
   return rows;
 }
@@ -853,7 +852,7 @@ function deadlineText(i) {
     return i.deadline ? "Tenggat " + day(i.deadline) : "Cek jadwal";
   }
   if (i.status === "future")
-    return i.starts ? "Mulai " + day(i.starts) : "Segera buka";
+    return i.starts ? "Mulai " + day(i.starts) : "Jadwal belum diumumkan";
   if (i.status === "closed")
     return i.deadline ? "Tenggat " + day(i.deadline) : "Ditutup";
   return states[i.status] || "Cek jadwal";
@@ -1029,6 +1028,7 @@ function render() {
     const k = b.dataset.status;
     const n =
       k === "all" ? base.length : base.filter((i) => i.status === k).length;
+    b.hidden = k === "info" && tab !== "info";
     b.setAttribute("aria-pressed", tab === k ? "true" : "false");
     b.replaceChildren(states[k] || k, node("span", "", String(n)));
   }

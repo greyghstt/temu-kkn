@@ -1,6 +1,6 @@
 """Validate generated release without following remote links or altering the release."""
 
-import sys, json, pathlib, collections
+import sys, json, pathlib, collections, re
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, unquote
 
@@ -72,7 +72,12 @@ errors = collections.defaultdict(list)
 links = set()
 for page in allpages:
     s = Scan()
-    s.feed(page.read_text())
+    html = page.read_text()
+    s.feed(html)
+    if any("*" in text for text in re.findall(r'<div class="original">([^<]*)</div>',html)):
+        s.errors.append("whatsapp-markup")
+    if 'class="rank"' in html or "Ringkasan otomatis, bukan situs resmi UGM." in html:
+        s.errors.append("obsolete-copy")
     s.close()
     if len(s.ids) != len(set(s.ids)):
         s.errors.append("duplicate-id")

@@ -87,7 +87,7 @@
       ["Jumlah tim", rows.length],
       ["Rekrutmen dibuka", rows.filter(i => i.status === "open").length],
       ["Jumlah provinsi", countBy(rows, i => i.province).length],
-      ["Tenggat diketahui", rows.filter(i => i.deadline).length],
+      ["Kontak langsung", rows.filter(i => i.status === "contact").length],
     ];
     for (const [label, n] of values) {
       const el = node("div");
@@ -426,6 +426,7 @@
     const section = story("Status rekrutmen", "");
     const grid = node("div", "atlasStateGrid");
     for (const [label, value] of counts) {
+      if (!value) continue;
       const key = statuses.find(s => s[0] === label)[1];
       const a = link("", scopeLink(v, key));
       a.className = "atlasStateTile atlasState-" + key;
@@ -434,39 +435,49 @@
       line.append(node("strong", "", String(value)), node("small", "", total ? pct + "%" : "—"));
       a.append(node("span", "", label), line); grid.append(a);
     }
-    section.append(grid);
+    if (!counts.some(([,value]) => value)) section.append(node("p","storyEmpty","Belum ada tim pada pilihan ini."));
+    else section.append(grid);
     return section;
   }
   function renderBreakdown(rows, v, currentTab, allItems) {
     const box = $("#breakdown");
     if (!box) return;
     const preferred = countBy(rows, i => i.preferredPrograms || []).slice(0, 7);
-    const roles = countBy(rows, i => i.roles || []).slice(0, 7);
-    const clusters = countBy(rows, i => i.clusters || []);
-    const statuses = [["Dibuka","open"],["Kontak langsung","contact"],["Segera buka","future"],["Info tim","info"],["Ditutup","closed"],["Cek jadwal","unknown"]];
+    const wanted = (i, scope) => (i.eligibilityRules || []).filter(r =>
+      r.scope === scope && ["required","preferred"].includes(r.rule) && r.target).map(r => r.target);
+    const roles = countBy(rows, i => wanted(i,"division")).slice(0, 7);
+    const clusters = countBy(rows, i => wanted(i,"cluster"));
+    const statuses = [["Dibuka","open"],["Kontak langsung","contact"],["Akan dibuka","future"],["Pengumuman tim","info"],["Ditutup","closed"],["Cek jadwal","unknown"]];
     const base = allItems.filter(i => (!v.period || String(i.period) === String(v.period)) && (!v.province || (i.province || MISSING) === v.province));
     const stateCounts = statuses.map(([label,key]) => [label, base.filter(i => i.status === key).length]);
     box.replaceChildren(
       statusStory(stateCounts, statuses, v, base.length),
-      bars("Kebutuhan klaster", rows.filter(i => i.clusters?.length).length + " tim menyebut klaster", clusters, label => scopeLink(v,currentTab,{cluster:label})),
-      bars("Prodi diutamakan", rows.filter(i => i.preferredPrograms?.length).length + " tim menyebut prodi prioritas", preferred, null),
-      bars("Divisi yang disebut", rows.filter(i => i.roles?.length).length + " tim menyebut divisi", roles, label => scopeLink(v,currentTab,{role:label}))
+      bars("Klaster yang dibutuhkan", "", clusters, null),
+      bars("Prodi yang diutamakan", "", preferred, null),
+      bars("Divisi yang dibutuhkan", "", roles, null)
     );
   }
   function renderSchedule(rows, v, currentTab) {
     const box = $("#scheduleStats");
     if (!box) return;
-    const known = rows.filter(i => i.deadline).length;
-    const partial = rows.filter(i => !i.deadline && i.events?.length).length;
-    const missing = rows.length-known-partial;
-    const title = node("h2", "", "Jadwal pendaftaran");
-    title.id = "atlasScheduleTitle";
-    const grid = node("div","scheduleGroups");
-    for (const [n,label] of [[known,"Tenggat diketahui"],[partial,"Tenggat belum pasti"],[missing,"Jadwal belum diketahui"]]) {
-      const el = node("div","scheduleGroup");
-      el.append(node("strong","",String(n)),node("span","",label));grid.append(el);
+    const upcoming = rows.filter(i => i.status === "open" && i.deadline)
+      .sort((a,b) => a.deadline.localeCompare(b.deadline) || a.title.localeCompare(b.title,"id")).slice(0,5);
+    const section = $("#atlasSchedule");
+    section.hidden = !upcoming.length;
+    box.replaceChildren();
+    if (!upcoming.length) return;
+    const head = node("div","atlas-deadline-head");
+    const title = node("h2","","Tenggat terdekat"); title.id = "atlasScheduleTitle";
+    head.append(title, link("Lihat agenda","/tenggat/"));
+    const list = node("ul","atlas-deadlines");
+    for (const item of upcoming) {
+      const row = node("li","");
+      const date = node("time","",dateValue(item.deadline));
+      date.dateTime = item.deadline;
+      row.append(link(item.title,"/oprec/"+item.id+"/"),date);
+      list.append(row);
     }
-    box.replaceChildren(title,grid,link("Buka agenda →","/tenggat/"));
+    box.append(head,list);
   }
 
   function populateKinds(rows, history) {

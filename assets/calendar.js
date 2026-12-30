@@ -9,7 +9,7 @@
   };
   const STATUS_LABELS = {
     open: "Dibuka",
-    future: "Segera buka",
+    future: "Akan dibuka",
     closed: "Ditutup",
     unknown: "Cek jadwal",
     verify: "Cek jadwal",

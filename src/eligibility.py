@@ -803,7 +803,6 @@ def _parse_clause(clause, heading, source, topic, page, idx, state):
             name,
             rule,
             _evidence(quote, topic or "Prodi", source, page),
-            order=state["next_preferred_order"]() if rule == "preferred" else None,
         )
 
     # Targets named only in the heading keep their heading scope.
@@ -1024,14 +1023,8 @@ def _add_rule(state, scope, target, rule, evidence, order=None):
         state["mentioned_programs"].add(target)
     if scope == "cluster" and target:
         state["mentioned_clusters"].add(target)
-    if rule == "preferred":
-        key = (scope, target)
-        if key not in state["preferred_orders"]:
-            state["preferred_orders"][key] = state["preferred_counter"]
-            state["preferred_counter"] += 1
-        order = state["preferred_orders"][key]
-    else:
-        order = None
+    # List order alone is not evidence of preference rank.
+    order = None
     key = (scope, target, rule, order)
     if key in state["seen"]:
         return
@@ -1093,13 +1086,10 @@ def enrich(item, catalog=None):
     state = {
         "rules": [],
         "seen": set(),
-        "preferred_orders": {},
-        "preferred_counter": 1,
         "mentioned_programs": set(),
         "mentioned_clusters": set(),
         "all_programs": False,
     }
-    state["next_preferred_order"] = lambda: state["preferred_counter"]
 
     sources = []
     if isinstance(item, str):

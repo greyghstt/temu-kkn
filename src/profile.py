@@ -267,9 +267,9 @@ def _state(item, ctx):
     elif raw == "open" and deadline:
         key, label = "open", labels.get("open", "Dibuka")
     elif raw == "future":
-        key, label = "future", labels.get("future", "Segera buka")
+        key, label = "future", labels.get("future", "Akan dibuka")
     elif raw in ("contact","info"):
-        key, label = raw, labels.get(raw, "Kontak langsung" if raw=="contact" else "Info tim")
+        key, label = raw, labels.get(raw, "Kontak langsung" if raw=="contact" else "Pengumuman tim")
     elif raw == "closed":
         key, label = "closed", labels.get("closed", "Ditutup")
     elif raw == "verify":
@@ -317,11 +317,11 @@ def _due_text(item, state, ctx):
             parts.append("Mulai " + _day(starts, ctx))
         if deadline:
             parts.append("Tenggat " + _deadline_phrase(deadline, deadline_at, ctx))
-        return " · ".join(parts) if parts else "Tanggal buka belum diketahui"
+        return " · ".join(parts) if parts else ("Pengumuman " + _day(item["publishedAt"], ctx) + " · Jadwal belum diumumkan" if item.get("publishedAt") else "Jadwal pendaftaran belum diumumkan")
     if key == "contact":
         return "Periksa ketersediaan melalui narahubung di pengumuman."
     if key == "info":
-        return "Belum ada jadwal rekrutmen yang diumumkan."
+        return "Belum ada informasi pendaftaran dalam pengumuman ini."
     if key == "closed":
         if item.get("scheduleNote"):return item["scheduleNote"]
         if deadline:
@@ -747,6 +747,8 @@ def _eligibility_section(item, facts):
 
     def add(scope, target, rule, order=None, evidence=None):
         scope = str(scope or "program").casefold()
+        if scope not in ("program", "faculty", "cluster"):
+            return
         target = _clean(target).strip() if target not in (None, "") else None
         rule = str(rule or "").casefold()
         if rule not in {
@@ -799,24 +801,9 @@ def _eligibility_section(item, facts):
         add("program", None, "unspecified")
 
     groups = {key: [] for key in GROUP_ORDER}
-    mentioned = []
     for rule in rules:
-        if rule["rule"] == "mentioned":
-            if rule["target"]:
-                mentioned.append(rule["target"])
-        elif rule["rule"] in groups:
+        if rule["rule"] in groups:
             groups[rule["rule"]].append(rule)
-    named = {
-        _norm(rule["target"])
-        for rule in rules
-        if rule["rule"] in ("required", "preferred", "excluded") and rule["target"]
-    }
-    mentioned = [p for p in dict.fromkeys(mentioned) if _norm(p) not in named]
-    if item.get("allPrograms") or any(
-        rule["rule"] == "all" and rule["scope"] == "program" and not rule["target"]
-        for rule in rules
-    ):
-        mentioned = []
 
     parts = []
     for rule_key in GROUP_ORDER:
@@ -825,45 +812,28 @@ def _eligibility_section(item, facts):
             continue
         rows = []
         evidence_rows = []
-        for rule in group:
-            scope = rule["scope"]
-            target = rule["target"]
-            label = _scope_label(scope)
-            if rule_key == "all":
+        if rule_key in ("unspecified", "unknown"):
+            continue
+        elif rule_key == "all":
+            for rule in group:
+                scope, target = rule["scope"], rule["target"]
                 if scope == "program" and not target:
-                    text = "Terbuka untuk semua prodi"
-                elif scope == "program" and target:
-                    text = f"Prodi {target} terbuka"
+                    text = "Semua prodi dapat mendaftar."
                 elif scope == "cluster" and target:
-                    text = f"Klaster {target} terbuka untuk semua prodi"
+                    text = f"Semua prodi dalam klaster {target} dapat mendaftar."
                 else:
-                    text = f"{label} {target or ''} terbuka".strip()
-                rows.append(f"<li><span>{_e(text)}</span></li>")
-            elif rule_key in ("unspecified", "unknown"):
-                phrase = (
-                    "belum disebut"
-                    if rule_key == "unspecified"
-                    else "belum dapat dipastikan"
-                )
-                text = f"{label} {target}: {phrase}" if target else f"{label} {phrase}"
-                rows.append(f"<li><span>{_e(text)}</span></li>")
-            else:
-                if target:
-                    rank = ""
-                    if rule_key == "preferred" and rule.get("order") not in (None, ""):
-                        rank = f'<span class="rank">Prioritas {_e(rule["order"])}</span>'
-                    rows.append(
-                        f'<li><span class="scope">{_e(label)}</span>'
-                        f"<strong>{_e(target)}</strong>{rank}</li>"
-                    )
-                else:
-                    rows.append(
-                        f'<li><span class="scope">{_e(label)}</span>'
-                        f"<strong>{_e(GROUP_LABELS[rule_key])}</strong></li>"
-                    )
+                    text = f"{_scope_label(scope)} {target or ''} dapat mendaftar.".strip()
+                rows.append(f'<p class="elig-plain">{_e(text)}</p>')
+        else:
+            for scope, label in (("program", "Program studi"), ("cluster", "Klaster"), ("faculty", "Fakultas")):
+                targets = list(dict.fromkeys(r["target"] for r in group if r["scope"] == scope and r["target"]))
+                if targets:
+                    rows.append(f'<div class="elig-scope"><h4>{label}</h4><ul class="elig-names">'+
+                                "".join(f"<li>{_e(t)}</li>" for t in targets)+"</ul></div>")
+        for rule in group:
             evidence = rule.get("evidence")
             if isinstance(evidence, dict):
-                quote = _clean(evidence.get("quote")).strip()
+                quote = _clean(evidence.get("quote")).strip().replace("*", "")
                 if quote:
                     evidence_rows.append((quote, _evidence_label(evidence)))
         evidence_seen = set()
@@ -884,29 +854,9 @@ def _eligibility_section(item, facts):
             )
         parts.append(
             f'<div class="elig-group elig-{rule_key}"><h3>{_e(GROUP_LABELS[rule_key])}</h3>'
-            f'<ul class="elig-list">{"".join(rows)}</ul>{evidence_html}</div>'
+            f'<div class="elig-scope-list">{"".join(rows)}</div>{evidence_html}</div>'
         )
-    if mentioned and not any(groups[k] for k in ("required","preferred","all","excluded")):
-        parts.append(
-            '<p class="elig-mentioned">Prodi disebut, bukan syarat: '
-            + _e(", ".join(_clean(m) for m in mentioned))
-            + "</p>"
-        )
-    prodi_facts = facts.get("Prodi") or []
-    if prodi_facts:
-        evidence_quotes = {
-            _norm(str(rule.get("evidence", {}).get("quote") or ""))
-            for rule in rules
-            if isinstance(rule.get("evidence"), dict)
-        }
-        remaining = [f for f in prodi_facts if _norm(f["text"]) not in evidence_quotes]
-        if remaining:
-            parts.append(
-                '<div class="elig-notes"><h3>Ketentuan lainnya</h3>'
-                + _fact_list(remaining)
-                + "</div>"
-            )
-    body = "".join(parts) or '<p class="empty">Belum disebut.</p>'
+    body = "".join(parts) or '<p class="empty">Belum ada ketentuan prodi yang jelas.</p>'
     return _section("prodi", "Ketentuan prodi", body)
 
 
@@ -933,6 +883,11 @@ def _divisi_section(item, facts):
     profile = item.get("semanticProfile") or {}
     divisions = profile.get("divisions") or []
     parts = []
+    needed = list(dict.fromkeys(r.get("target") for r in item.get("eligibilityRules") or []
+        if r.get("scope") == "division" and r.get("rule") in ("required", "preferred") and r.get("target")))
+    if needed:
+        parts.append('<div class="division-needs"><h3>Divisi yang dibutuhkan</h3><ul class="elig-names">'+
+                     "".join(f"<li>{_e(r)}</li>" for r in needed)+"</ul></div>")
     if divisions:
         for division in divisions:
             name = division["name"]["text"]
@@ -1078,7 +1033,7 @@ def detail(item, ctx):
     # Do not turn ungrouped guidebook snippets into applicant-facing claims.
     # Preserve the raw source and link below, and show only typed profile facts.
     has_divisi = bool(
-        [r for r in (item.get("roles") or []) if r] or (semantic or {}).get("divisions")
+        [r for r in (item.get("roles") or []) if r] or (semantic or {}).get("divisions") or any(r.get("scope") == "division" and r.get("rule") in ("required", "preferred") for r in item.get("eligibilityRules") or [])
     )
     has_program = bool(
         facts.get("Program kerja")
@@ -1112,7 +1067,7 @@ def detail(item, ctx):
     prodi = _eligibility_section(item, facts)
     divisi = _divisi_section(item, facts) if has_divisi else ""
     program = _program_section(item, facts)
-    body = _clean(item.get("body")).strip()
+    body = _clean(item.get("body")).replace("*", "").strip()
     asli_body = (
         f'<div class="original">{_e(body)}</div>'
         if body

@@ -146,7 +146,7 @@ class EligibilityTest(unittest.TestCase):
                 for x in r["eligibilityRules"]
                 if x["scope"] == "program" and x["rule"] == "preferred"
             ]
-            self.assertEqual(ordered, [(ELINS, 1), ("Teknik Elektro", 2)], text)
+            self.assertEqual(ordered, [(ELINS, None), ("Teknik Elektro", None)], text)
 
     def test_bhuana_other_programs_open(self):
         r = run("Prodi: ELINS\nProdi lain boleh daftar")

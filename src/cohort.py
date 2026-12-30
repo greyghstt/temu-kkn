@@ -74,6 +74,9 @@ def prepare(item):
             seen.add(key)
             rules.append(dict(scope=f["scope"],target=f["target"],rule=f["rule"],order=None,
                 evidence={"quote":f["quote"],"source":"announcement" if f["ref"].startswith("post:") else "guide","topic":"Prodi","page":None}))
+        # The AI academic profile only has program/faculty/cluster scopes;
+        # do not discard explicitly requested divisions from the original.
+        rules.extend(r for r in flags["eligibilityRules"] if r.get("scope") == "division")
         item["eligibilityRules"] = rules
         item["allPrograms"] = any(r["scope"]=="program" and r["target"] is None and r["rule"]=="all" for r in rules)
         if item["allPrograms"]:
@@ -84,6 +87,12 @@ def prepare(item):
         item["programs"]=sorted(set(item["requiredPrograms"]+item["preferredPrograms"])-set(item["excludedPrograms"]))
         item["mentionedClusters"]=sorted({r["target"] for r in rules if r["scope"]=="cluster" and r["target"]})
         programs=set(item["programs"])
+    # Include explicit openings in the division filter, not just roles guessed
+    # from the broader profile.
+    item["roles"] = sorted(set(item.get("roles") or []) | {
+        r["target"] for r in item.get("eligibilityRules", [])
+        if r.get("scope") == "division" and r.get("rule") in ("required", "preferred") and r.get("target")
+    })
     item['hasPoster'] = bool(item.get('posterFacts'))
     terms = [item.get(k) or '' for k in ('title','location','province','theme','region')]
     terms += list(item.get('roles') or []) + list(item.get('clusters') or [])

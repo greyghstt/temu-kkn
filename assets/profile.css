@@ -781,3 +781,21 @@ body[data-view="detail"] .paper.profile .source-copy {
 }
 body[data-view="detail"] .paper.profile .source-host { display:block; }
 body[data-view="detail"] .paper.profile .source-arrow { flex: none; font-size: 17px; }
+
+/* Academic eligibility: group by subject, not by extraction order. */
+body[data-view="detail"] .paper.profile .elig-scope-list {
+  display: grid; gap: 14px;
+}
+body[data-view="detail"] .paper.profile .elig-scope h4 {
+  font-size: 12px; line-height: 1.4; color: var(--muted); margin: 0 0 7px; font-weight: 600;
+}
+body[data-view="detail"] .paper.profile .elig-names {
+  display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none;
+}
+body[data-view="detail"] .paper.profile .elig-names li {
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  color: var(--ink); padding: 5px 9px; font-size: 14px; line-height: 1.4; max-width: 100%; overflow-wrap: anywhere;
+}
+body[data-view="detail"] .paper.profile .elig-plain { margin: 0; }
+body[data-view="detail"] .paper.profile .division-needs { margin-bottom: 14px; }
+body[data-view="detail"] .paper.profile .division-needs h3 { margin: 0 0 8px; font-size: 15px; }

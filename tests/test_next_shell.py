@@ -70,9 +70,11 @@ class NextShellTest(unittest.TestCase):
         b.page("/", "Cari tim", b.directory_home(), "search")
         html = (b.out / "index.html").read_text()
         self.assertNotIn("Direktori independen", html)
-        self.assertEqual(html.count("bukan situs resmi UGM"), 1)
+        self.assertNotIn("bukan situs resmi UGM", html)
+        self.assertNotIn('class="edition"', html)
+        self.assertIn("<title>Temu KKN — Cari tim</title>", html)
         self.assertNotIn("data otomatis", html)
-        self.assertIn('<footer class="wrap"><a href="/tentang/">Tentang &amp; sumber</a><span class="site-context">Ringkasan otomatis, bukan situs resmi UGM.</span></footer>', html)
+        self.assertIn('<footer class="wrap"><a href="/tentang/">Tentang Temu KKN</a></footer>', html)
         self.assertIn("1 tim dan peluang KKN-PPM UGM 2027", html)
         for label in ("Dibuka", "Tenggat hari ini", "Tenggat 7 hari", "Provinsi"):
             self.assertIn(f"<dt>{label}</dt>", html)

@@ -29,6 +29,7 @@ for i in items:
     assert not i["province"] or i["province"] in provinces
     assert i["status"] in ["open", "future", "unknown", "closed", "contact", "info"]
     assert (i["status"] == "open") == (root / "oprec" / (i["id"] + ".ics")).exists()
+    assert all(r.get("order") is None for r in i.get("eligibilityRules", []))
     if i["status"] in ("contact","info"):
         assert not i["deadline"]
     if i["status"] == "future":

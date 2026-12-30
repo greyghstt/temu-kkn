@@ -18,9 +18,9 @@
     ],
     STATES = {
       open: "Dibuka",
-      future: "Segera buka",
+      future: "Akan dibuka",
       contact: "Kontak langsung",
-      info: "Info tim",
+      info: "Pengumuman tim",
       unknown: "Cek jadwal",
       closed: "Ditutup",
     },
@@ -399,7 +399,7 @@
     return "Belum ada informasi";
   };
   const deadlineCompare = (i) => {
-    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : i.status === "future" ? "Segera buka" : "Belum ada informasi";
+    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : i.status === "future" ? "Akan dibuka" : "Belum ada informasi";
     let s = fmt(i.deadline);
     if (i.deadlineAt) s += " · " + String(i.deadlineAt).slice(11, 16) + " WIB";
     return s;

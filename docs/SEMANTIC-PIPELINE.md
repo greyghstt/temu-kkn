@@ -43,3 +43,6 @@ Jika salah satu pengumuman tidak mencantumkan periode, formulir pendaftaran yang
 
 ### Rekrutmen dan bukti jadwal
 Gunakan panduan [klasifikasi rekrutmen dan rekonsiliasi](RECRUITMENT-INTENT.md). Status dan deduplikasi bersumber dari rekonsiliasi deterministik atas bukti yang telah diekstrak; hasil LLM bukan pengganti verifikasi tanggal atau identitas.
+
+### Ketentuan akademik dan divisi
+Nomor urutan hasil ekstraksi atau daftar biasa bukan peringkat prioritas. Simpan prioritas sebagai kategori, dengan urutan eksplisit tidak diasumsikan. Pisahkan program studi, klaster, dan fakultas dari kebutuhan divisi; pertahankan fakta divisi yang eksplisit walaupun profil akademik AI tersedia. Penyebutan prodi saja bukan bukti syarat. Tampilan pesan asli menghapus tanda bintang WhatsApp tanpa mengubah arsip sumber.

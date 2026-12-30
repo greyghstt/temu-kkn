@@ -11,22 +11,25 @@ const baseURL=process.argv[2];
   const p=await context.newPage();let errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.goto("/statistik/");await p.waitForSelector("#map svg");
   const metrics=async()=>p.locator("#metrics strong").evaluateAll(x=>x.map(n=>Number(n.textContent)));
-  const check=async rows=>assert.deepEqual(await metrics(),[rows.length,rows.filter(i=>i.status==="open").length,new Set(rows.map(i=>i.province).filter(Boolean)).size,rows.filter(i=>i.deadline).length]);
+  const check=async rows=>assert.deepEqual(await metrics(),[rows.length,rows.filter(i=>i.status==="open").length,new Set(rows.map(i=>i.province).filter(Boolean)).size,rows.filter(i=>i.status==="contact").length]);
   await check(items);
   for(const key of ["open","contact","future","info","closed","unknown"]){
     const tile=p.locator(".atlasState-"+key);
-    assert.equal(Number(await tile.locator("strong").textContent()),items.filter(i=>i.status===key).length);
+    const expected=items.filter(i=>i.status===key).length;
+    if(expected) assert.equal(Number(await tile.locator("strong").textContent()),expected);
+    else assert.equal(await tile.count(),0);
   }
   const barCounts=async n=>p.locator("#breakdown .atlasStory").nth(n).locator(".atlasBarHead").evaluateAll(x=>x.map(n=>[n.firstElementChild.textContent,Number(n.lastElementChild.textContent)]));
-  function counted(field){const m=new Map();for(const i of items) for(const n of new Set(i[field]||[])) m.set(n,(m.get(n)||0)+1);return m;}
-  for (const [n,field] of [[1,"clusters"],[2,"preferredPrograms"],[3,"roles"]]){
-    const actual=await barCounts(n),expected=counted(field);
-    for(const [k,count] of actual)assert.equal(count,expected.get(k),field+" "+k);
-    assert.equal(actual.length,Math.min(field==="clusters"?Infinity:7,expected.size));
+  const wanted=(i,scope)=>(i.eligibilityRules||[]).filter(r=>r.scope===scope&&["required","preferred"].includes(r.rule)&&r.target).map(r=>r.target);
+  function counted(get){const m=new Map();for(const i of items) for(const n of new Set(get(i)||[])) m.set(n,(m.get(n)||0)+1);return m;}
+  for (const [n,get] of [[1,i=>wanted(i,"cluster")],[2,i=>i.preferredPrograms],[3,i=>wanted(i,"division")]]){
+    const actual=await barCounts(n),expected=counted(get);
+    for(const [k,count] of actual)assert.equal(count,expected.get(k),k);
+    assert.equal(actual.length,Math.min(n===1?Infinity:7,expected.size));
   }
-  const values=await p.locator("#scheduleStats strong").evaluateAll(x=>x.map(n=>Number(n.textContent)));assert.equal(values.reduce((a,b)=>a+b,0),items.length);
-  assert.equal(values[0],items.filter(i=>i.deadline).length);
-  assert.equal(values[1],items.filter(i=>!i.deadline&&i.events?.length).length);
+  const expected=items.filter(i=>i.status==="open"&&i.deadline).sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.title.localeCompare(b.title,"id")).slice(0,5);
+  assert.deepEqual(await p.locator(".atlas-deadlines time").evaluateAll(x=>x.map(n=>n.dateTime)),expected.map(i=>i.deadline));
+  assert(!(await p.locator("#content").innerText()).includes("Tenggat diketahui"));
   assert.equal(await p.locator("#periodOverview .periodBlock").count(),4);
   const top=items.find(i=>i.province)?.province;
   if(top){await p.locator("#province").selectOption(top);await check(items.filter(i=>i.province===top));await p.click("#clearMap");await check(items);}

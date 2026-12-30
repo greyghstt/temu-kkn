@@ -41,9 +41,9 @@ SOURCE_LABELS = {
 SOURCE_PRIORITY = {"announcement": 0, "guide": 1, "poster": 2}
 STATUS_LABELS = {
     "open": "Dibuka",
-    "future": "Segera buka",
+    "future": "Akan dibuka",
     "contact": "Kontak langsung",
-    "info": "Info tim",
+    "info": "Pengumuman tim",
     "closed": "Ditutup",
     "unknown": "Cek jadwal",
     "verify": "Cek jadwal",

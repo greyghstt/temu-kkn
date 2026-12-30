@@ -27,3 +27,7 @@ Tanggal tanpa jam berlaku sampai akhir tanggal setempat; UI tidak perlu menampil
 - Gate: database snapshot integritas, kecocokan data dan histori, allowlist publik, tautan internal dan aksesibilitas dasar.
 - Browser: status, filter, kalender, simpan, Atlas, alias serta overflow di 320/390/1366 px. Rilis atomik dan rollback ke symlink sebelumnya bila gate gagal.
 - Dataset uji awal: 811 pengumuman, 190 tim/kelompok, 34 entri Cek jadwal sebelumnya terklasifikasi; angka merupakan snapshot, bukan janji semua sumber akan selalu lengkap.
+
+### Penyempurnaan 30 Desember 2026
+- Nama tim yang sama dengan lokasi rinci identik (termasuk singkatan kec./kab./prov.), tahun sama, dan pengumuman rekrutmen sesudah teaser dalam 60 hari dapat digabung meskipun teaser tidak mencantumkan periode. Periode yang bertentangan atau lokasi yang hanya setingkat provinsi tidak cukup.
+- "Akan dibuka" berarti tim pernah secara eksplisit mengumumkan rencana pendaftaran; bukan jaminan tanggal atau bahwa pendaftaran masih belum berlangsung. Tampilkan tanggal sumber jika jadwal belum diumumkan. Teaser umum tetap ada di Semua dan Arsip; URL filter lama tetap berfungsi.

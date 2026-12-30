@@ -23,9 +23,9 @@
   };
   var STATUS_FALLBACK = {
     open: "Dibuka",
-    future: "Segera buka",
+    future: "Akan dibuka",
     contact: "Kontak langsung",
-    info: "Info tim",
+    info: "Pengumuman tim",
     closed: "Ditutup",
     unknown: "Cek jadwal",
     verify: "Cek jadwal",

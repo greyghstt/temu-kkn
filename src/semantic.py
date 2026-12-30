@@ -392,6 +392,16 @@ def merge_groups(groups):
         return {k for item in group for k in item.get("_social",[])}
     def teaser(i):
         return i.get("recruitmentMode") in ("info","upcoming")
+    def precise_place(i):
+        place=str(i.get("location") or "").casefold()
+        for short, full in (("kec","kecamatan"),("kab","kabupaten"),("prov","provinsi")):
+            place=re.sub(r"\b"+short+r"\.?(?=\s|,|$)",full,place)
+        key=normalized(place)
+        return key if key and key!=normalized(i.get("province") or "") else ""
+    def close_in_time(a,b):
+        from datetime import date
+        try:return 0 <= (date.fromisoformat(b["publishedAt"][:10])-date.fromisoformat(a["publishedAt"][:10])).days <= 60
+        except (KeyError,TypeError,ValueError):return False
     clusters=[]
     for group in sorted(groups.values(),key=lambda g:g[0].get("publishedAt") or "",reverse=True):
         a=group[0]
@@ -417,6 +427,11 @@ def merge_groups(groups):
                 matches.append(cluster);continue
             if teaser_pair and same_name and len(re.findall(r"\w+",a.get("title") or ""))>=2 and (same_province or not a.get("province") or not b.get("province")):
                 if p1 is not None and p1 in known_periods:
+                    matches.append(cluster);continue
+                # An older teaser may omit the period. Only merge by exact
+                # distinctive name + same detailed location + nearby dates,
+                # never simply because the province matches.
+                if teaser(a) and not teaser(b) and same_province and precise_place(a) and precise_place(a)==precise_place(b) and close_in_time(a,b):
                     matches.append(cluster);continue
             if direct_repost(a,b):
                 matches.append(cluster);continue

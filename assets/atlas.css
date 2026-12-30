@@ -523,3 +523,10 @@ body[data-view="atlas"] #history {
     font-size: 25px;
   }
 }
+
+.atlas-deadline-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; }
+.atlas-deadline-head a { font-size:13px; font-weight:600; }
+.atlas-deadlines { list-style:none; padding:0; margin:12px 0 0; }
+.atlas-deadlines li { display:flex; justify-content:space-between; gap:12px; align-items:baseline; border-top:1px solid var(--line); padding:10px 0; }
+.atlas-deadlines li a { color:var(--ink); font-weight:600; min-width:0; overflow-wrap:anywhere; }
+.atlas-deadlines time { color:var(--muted); font-size:13px; white-space:nowrap; }

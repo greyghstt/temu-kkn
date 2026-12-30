@@ -13,9 +13,9 @@ BASE = "https://kkn.greyghst.my.id"
 months = "Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des".split()
 labels = dict(
     open="Dibuka",
-    future="Segera buka",
+    future="Akan dibuka",
     contact="Kontak langsung",
-    info="Info tim",
+    info="Pengumuman tim",
     closed="Ditutup",
     unknown="Cek jadwal",
     verify="Cek jadwal",
@@ -132,8 +132,6 @@ def eligibility_rows(i):
             names=list(dict.fromkeys(re.sub(r"^(fakultas|klaster) ","",r["target"],flags=re.I) for r in i.get("eligibilityRules") or [] if r.get("rule")==rule and r.get("scope")==scope and r.get("target")))
             if names:values.append(prefix+" "+(", ".join(names) if scope=="cluster" else brief(names)))
         if values:rows.append((label, " · ".join(values)))
-    if not rows and i.get("mentionedPrograms"):
-        rows.append(("Prodi tertentu",brief(i["mentionedPrograms"])))
     if not rows:rows.append(("", "Ketentuan prodi belum diketahui" if any(r.get("rule")=="unknown" for r in i.get("eligibilityRules") or []) else "Ketentuan prodi belum disebut"))
     return rows
 
@@ -146,8 +144,8 @@ def card_eligibility(i):
 
 def deadline_label(i):
     st = i.get("status")
-    if st == "future" and i.get("starts"):
-        return "Mulai " + day(i["starts"])
+    if st == "future":
+        return "Mulai " + day(i["starts"]) if i.get("starts") else "Jadwal belum diumumkan"
     if st == "closed" and i.get("deadline"):
         return "Tutup " + day(i["deadline"])
     if st == "open" and i.get("deadline"):
@@ -195,9 +193,9 @@ def page(route, title, main, view="", canonical=None):
     canon = BASE + (canonical or route) if route != "404.html" else BASE + "/404.html"
     if route != "404.html" and not canonical:
         urls.append(canon)
-    site_context = '<span class="site-context">Ringkasan otomatis, bukan situs resmi UGM.</span>' if view in ("search", "detail") else ""
+    tab_title = "Temu KKN — Cari tim" if route == "/" else f"{title} | Temu KKN"
     target.write_text(
-        f'''<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Temu KKN</title><meta name="description" content="Cari tim KKN-PPM UGM 2027, telusuri lokasi, persyaratan dan jadwal rekrutmen."><link rel="canonical" href="{canon}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/{css}"><script defer src="/assets/{js}"></script></head><body data-view="{view}"><a class="skip" href="#content">Ke isi utama</a><header><div class="wrap top"><a class="brand" href="/">{logo}Temu KKN</a><nav aria-label="Navigasi utama">{nav}</nav><span class="edition">UGM <b>2027</b></span></div></header><main class="wrap" id="content">{main}</main><footer class="wrap"><a href="/tentang/">Tentang &amp; sumber</a>{site_context}</footer><div role="status" id="toast"></div></body></html>'''
+        f'''<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(tab_title)}</title><meta name="description" content="Cari tim KKN-PPM UGM 2027, telusuri lokasi, persyaratan dan jadwal rekrutmen."><link rel="canonical" href="{canon}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/assets/{css}"><script defer src="/assets/{js}"></script></head><body data-view="{view}"><a class="skip" href="#content">Ke isi utama</a><header><div class="wrap top"><a class="brand" href="/">{logo}Temu KKN</a><nav aria-label="Navigasi utama">{nav}</nav></div></header><main class="wrap" id="content">{main}</main><footer class="wrap"><a href="/tentang/">Tentang Temu KKN</a></footer><div role="status" id="toast"></div></body></html>'''
     )
 
 
@@ -520,14 +518,14 @@ if __name__ == "__main__":
     (out / "favicon.svg").write_text(
         logo.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
     )
-    page("/", "Cari tim KKN UGM 2027", directory(False), "search")
+    page("/", "Cari tim", directory(False), "search")
     page("/tersimpan/", "Tersimpan", directory(True), "saved")
-    page("/statistik/", "Atlas KKN 2027", atlas(), "atlas")
+    page("/statistik/", "Atlas", atlas(), "atlas")
     page("/tenggat/", "Agenda", calendar_view(), "calendar")
     page(
         "/tentang/",
-        "Sumber",
-        f"""<section class="paper about"><h1>Data dan sumber</h1><p>Temu KKN merangkum pengumuman <a href="https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D">Biro Jodoh KKN-PPM UGM</a>. Bukan situs resmi UGM.</p><h2>Data</h2><p>Data 2027 dikumpulkan otomatis dari pesan, poster, dan panduan. Pengumuman dari tim yang sama digabung. Periksa sumber asli sebelum mendaftar, terutama jika jadwal belum pasti.</p><p>Peta menunjukkan provinsi, bukan titik lokasi desa. Batas disederhanakan dari <a href="https://github.com/ardian28/GeoJson-Indonesia-38-Provinsi">Ardian Saputra Hasibuan, sumber BIG</a> · <a href="/assets/legal/provinces.txt">Lisensi MIT</a>.</p><h2>Privasi</h2><p>Tim, status, dan catatan disimpan di browser ini. Tidak ada akun atau pengiriman formulir dari Temu KKN.</p></section>""",
+        "Tentang",
+        """<section class="paper about"><h1>Tentang Temu KKN</h1><p>Temu KKN membantu mahasiswa UGM mencari tim KKN-PPM tahun 2027. Temu KKN dikelola secara independen, bukan oleh UGM.</p><h2>Sumber informasi</h2><p>Informasi berasal dari pesan, poster, dan panduan yang dibagikan melalui <a href="https://whatsapp.com/channel/0029VajYaU9GJP8KVCMyoO2D">Biro Jodoh KKN-PPM UGM</a>. Pengumuman dari tim yang sama digabung agar lebih mudah dibaca.</p><p>Informasi dapat berubah. Periksa pengumuman asli sebelum mendaftar.</p><h2>Privasi</h2><p>Tim yang kamu simpan, status pendaftaran, dan catatan tersimpan di browser yang kamu gunakan. Tidak perlu membuat akun.</p><p class="map-credit">Peta provinsi: <a href="https://github.com/ardian28/GeoJson-Indonesia-38-Provinsi">data BIG, oleh Ardian Saputra Hasibuan</a> · <a href="/assets/legal/provinces.txt">Lisensi MIT</a>.</p></section>""",
     )
     page(
         "404.html",

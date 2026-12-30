@@ -2038,3 +2038,11 @@ progress {
 
 .team-card .status-contact { background: #f1e7d5; color: #6b471a; }
 .team-card .status-info { background: var(--surface-subtle); color: var(--muted); }
+
+/* No redundant edition badge; keep navigation aligned to the right. */
+.top nav { margin-left:auto; }
+.about { max-width: 740px; padding: clamp(20px, 4vw, 42px); }
+.about h1 { margin-bottom: 12px; }
+.about h2 { font-size: 19px; margin: 26px 0 8px; }
+.about p { margin: 0 0 12px; }
+.about .map-credit { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 26px; color: var(--muted); font-size: 13px; }

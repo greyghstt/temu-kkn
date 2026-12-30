@@ -16,3 +16,6 @@ Rilis produksi 17.07 WIB: hash 92c70b4f7b95f70b; 810 pengumuman, 202 kelompok, 1
 
 ### Gate rekrutmen
 Jalankan fixture `test_recruitment_intent.py` dan `tests/browser/recruitment.cjs` terhadap rilis staging, bersama suite browser dan gate rilis yang sudah ada. Pastikan identitas, tanggal, status, dan alias konsisten. Lihat [aturan rekonsiliasi](RECRUITMENT-INTENT.md).
+
+### Penyempurnaan tampilan
+Atlas menghitung kebutuhan klaster/divisi dari aturan eksplisit, prodi yang diutamakan dari aturan prodi, dan daftar tenggat terdekat dari rekrutmen terbuka. Tab pengumuman tim hanya tampil saat filter lama dipilih. Verifikasi dengan `test_minor_polish.py`, pengujian browser Atlas/rekrutmen, dan gate markup pesan asli.
