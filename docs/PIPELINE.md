@@ -40,3 +40,10 @@ Pengukuran 30 Desember: fixture identik, Luna 16,2 detik dan DeepSeek 34,1 detik
 - Jika perlu rollback, pulihkan unit service dan kode terkait; jangan menimpa database Radar maupun cache sumber dengan salinan lama. Snapshot adalah input turunan, bukan backup pemulihan dataset.
 
 - Rilis berkala menjalankan regresi unit web offline sebelum build, diikuti gate publikasi yang sudah ada. Tes browser khusus reflow/aksesibilitas memakai navigasi versi web aktif, tidak mengandalkan komponen preview yang sudah dihapus.
+- Gangguan timeout, rate limit, atau autentikasi pada pemrosesan profil mencoba satu provider alternatif yang sehat dalam siklus sama. Hasil yang sudah tersimpan tidak dikirim ulang. Batas waktu keseluruhan worker 5.400 detik menyisakan ruang sebelum timeout service 6.000 detik. Respons invalid JSON tetap mengikuti antrean retry.
+- Prompt mempertahankan urutan sumber terbaru dan hanya menghapus teks identik dalam grup tim yang sama. Semua sumber asli tetap digunakan untuk fingerprint dan verifikasi bukti.
+- Nama berawalan "Nama tim adalah" boleh dibersihkan jika nama hasilnya didukung sumber; kata temporal seperti "Saat" tidak boleh menjadi identitas. Lokasi dengan komentar tambahan dinormalisasi tanpa mengarang wilayah. Singkatan Kep. Riau dan Kep. Bangka Belitung serta kabupaten/kota terkait tidak boleh tertukar dengan provinsi lain.
+
+## Bukti audit
+
+Audit hash lokal: 132 PDF (2.097 halaman) dan 178 poster (310 dokumen), seluruh hash cocok. Dokumen akses terbatas, URL gagal, poster tak terbaca dan versi yang perlu review tetap masuk daftar tindak lanjut, bukan dianggap berhasil. Browser Chromium dan Firefox, pemeriksaan aksesibilitas, reflow desktop/mobile, kontrol filter, detail dan Atlas dijalankan pada rilis audit. Worker snapshot juga diuji dengan sandbox systemd yang setara dengan unit produksi. Pemeriksaan ulang profil tetap berjalan di latar; hitungannya dinamis dan harus dibaca dari healthz rilis aktif.

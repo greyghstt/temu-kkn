@@ -64,6 +64,19 @@ class SemanticTest(unittest.TestCase):
         self.assertEqual(text_route("routerplus",20000),"routerplus")
         self.assertEqual(text_route("routerplus",20000,"vansrouter:rate_limit"),"routerplus")
         self.assertEqual(text_route("routerplus",1000,"routerplus:timeout"),"vansrouter")
+    def test_generic_temporal_word_not_a_team_name(self):
+        self.assertFalse(name_ok("Saat"))
+
+    def test_luna_sentence_wrapper_is_normalized_only_when_name_supported(self):
+        source="KKN Sagara Sintetis Periode II 2027, Kabupaten Banyuwangi, Jawa Timur."
+        profile={"name":dict(text="Nama tim adalah Sagara Sintetis.",ref="post:x",quote="KKN Sagara Sintetis Periode II 2027"),
+                 "location":dict(text="Kabupaten Banyuwangi, Provinsi Jawa Timur; desa dan kecamatan tidak disebutkan.",ref="post:x",quote="Kabupaten Banyuwangi, Jawa Timur")}
+        p=validate(profile,{"post:x":source})
+        self.assertEqual(p["name"]["text"],"Sagara Sintetis")
+        self.assertEqual(p["location"]["text"],"Kabupaten Banyuwangi, Provinsi Jawa Timur")
+        profile["name"]["text"]="Nama tim adalah Bukan Tim Ini."
+        self.assertIsNone(validate(profile,{"post:x":source})["name"])
+
     def test_location_does_not_publish_model_commentary_or_unsupported_province(self):
         from semantic import anonymous_title
         quote="Berlokasi di Provinsi Bali; desa, kecamatan, dan kabupaten tidak disebut"

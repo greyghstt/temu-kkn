@@ -22,6 +22,22 @@ def export_with_retry(db_path):
             print(f"source database temporarily unavailable; retry in {delay}s",flush=True)
             time.sleep(delay)
 
+def prompt_sources(sources):
+    """Only collapse identical public post text within one current team group.
+    Keep newest ref because source dictionaries are constructed newest first.
+    Distinct dates/corrections, document pages and evidence stay intact.
+    """
+    seen=set()
+    out={}
+    for ref,body in sources.items():
+        if ref.startswith("post:"):
+            key=body.strip()
+            if key in seen:continue
+            seen.add(key)
+        out[ref]=body
+    return out
+
+
 def decode_profiles(result, expected):
     raw=result.get("profiles")
     if not isinstance(raw,list):raise ValueError("invalid JSON profiles list")
@@ -35,6 +51,8 @@ def decode_profiles(result, expected):
     return profiles
 
 def main():
+    # Leave margin for SQLite export/cleanup under the 6000s service timeout.
+    run_deadline=time.monotonic()+5400
     ap=argparse.ArgumentParser()
     ap.add_argument('--db',type=Path,required=True)
     ap.add_argument('--ids',nargs='*')
@@ -126,7 +144,7 @@ def main():
                 if batch:batches.append((provider,batch));batch=[];size=0
                 batches.append((provider,[entry]))
                 continue
-            n=sum(len(v) for v in entry[2].values())
+            n=sum(len(v) for v in prompt_sources(entry[2]).values())
             if batch and (len(batch)>=(5 if args.identity_only else (4 if provider=="vansrouter" else 3)) or size+n>(24000 if args.identity_only else (9000 if provider=="vansrouter" else 18000))):
                 batches.append((provider,batch));batch=[];size=0
             batch.append(entry);size+=n
@@ -138,21 +156,22 @@ def main():
         with open_store(root) as db:db.execute("INSERT OR REPLACE INTO retries VALUES(?,?,?,?,?)",(uid,fp,n,int(time.time()+min(3600,60*2**min(n,6))),provider+":"+reason))
     blocked_providers=set(cooldowns)
     blocked_lock=threading.Lock()
-    def run(provider,batch):
+    def run(provider,batch,allow_alt=True):
         with blocked_lock:
-            if provider in blocked_providers and args.fallback:
+            if provider in blocked_providers and args.fallback and allow_alt:
                 alternative=retry_provider(provider,provider+":cooldown")
                 if alternative not in blocked_providers:provider=alternative
             blocked=provider in blocked_providers
-        if blocked:
+        if blocked or time.monotonic()+250>run_deadline:
             # No actual request occurred; do not increase attempts or change last provider.
-            return 0,len(batch),"provider cooldown (no request)",provider
-        payload=[{'id':uid,'published':{i['id']:i.get('publishedAt') for i in g},'sources':sources} for uid,g,sources in batch]
+            return 0,len(batch),"provider cooldown or cycle time budget (no request)",provider
+        payload=[{'id':uid,'published':{i['id']:i.get('publishedAt') for i in g},'sources':prompt_sources(sources)} for uid,g,sources in batch]
         count=0
+        saved=set()
         try:
             prompt=INSTRUCTION if not args.identity_only else """Ekstrak identitas tim dan jadwal pendaftaran dari sumber. JSON ringkas tanpa Markdown: {"profiles":[{"id":"ID","name":{"text":"nama asli tim","ref":"ID sumber","quote":"kutipan persis yang menyebut nama"},"location":{"text":"lokasi sesuai sumber","ref":"ID sumber","quote":"kutipan persis"},"schedule":[{"text":"jadwal pendaftaran/extend","ref":"ID sumber","quote":"kutipan persis label dan tanggal"}]}]}. Gunakan null jika nama/lokasi tidak diketahui; schedule [] jika tidak ada. Bukan sapaan, nama prodi, judul persyaratan, atau slogan. Jangan mengarang. Jika ada perpanjangan dalam pesan lebih baru, gunakan itu. Maksimal 2 schedule per tim."""
             # Compact arrays reduce output tokens and invalid JSON on the alternate.
-            compact=not args.identity_only and (provider=="vansrouter" or sum(len(v) for _,_,sources in batch for v in sources.values())>=10000)
+            compact=not args.identity_only and (provider=="vansrouter" or sum(len(v) for entry in payload for v in entry["sources"].values())>=10000)
             if compact:prompt=COMPACT_INSTRUCTION
             result=ask(prompt,payload,effort=args.effort,timeout=150 if args.identity_only else 240,provider_id=provider)
             profiles=decode_profiles(result,{uid for uid,_,_ in batch})
@@ -170,7 +189,7 @@ def main():
                     with os.fdopen(fd,'w') as file:json.dump(record,file,ensure_ascii=False)
                     os.replace(tmp,cache/(uid+'.json'))
                 else:save_record(root,uid,record,args.identity_only,canonical=uid in canonical_ids)
-                count+=1
+                count+=1;saved.add(uid)
             if args.output_cache is None:
                 for uid,g,_ in batch:
                     if get_cached(uid,g) is None:defer(uid,g,"invalid_or_missing",provider)
@@ -186,6 +205,15 @@ def main():
             if args.output_cache is None:
                 for uid,g,_ in batch:
                     if get_cached(uid,g) is None:defer(uid,g,reason,provider)
+            # Timeout or provider-wide failure: try exactly one healthy alternate
+            # now, not after every other team in this long cycle finishes.
+            # Valid JSON with missing fields takes the ordinary per-team retry.
+            alternative=retry_provider(provider,provider+":"+reason)
+            with blocked_lock:available=alternative not in blocked_providers
+            remaining=[entry for entry in batch if entry[0] not in saved]
+            if allow_alt and args.fallback and reason in ("timeout","rate_limit","authentication") and available and remaining and time.monotonic()+250<=run_deadline:
+                alt_n,_,alt_error,actual=run(alternative,remaining,allow_alt=False)
+                return count+alt_n,len(batch),alt_error,provider+"->"+actual
             return count,len(batch),type(e).__name__+":"+reason,provider
     ok=failed=0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(args.workers,3))) as pool:

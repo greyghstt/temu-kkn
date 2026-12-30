@@ -146,6 +146,10 @@ class ExportTest(unittest.TestCase):
 
     def test_geo(self):
         self.assertEqual(geo("Kabupaten Banyuwangi"), "Jawa Timur")
+        self.assertEqual(geo("Kecamatan Belakang Padang, Kota Batam, Kep. Riau"), "Kepulauan Riau")
+        self.assertEqual(geo("Kota Batam, Kep Riau"), "Kepulauan Riau")
+        self.assertEqual(geo("Kota Batam"), "Kepulauan Riau")
+        self.assertEqual(geo("Provinsi Riau"), "Riau")
         self.assertEqual(geo("Kabupaten Bima, NTB"), "Nusa Tenggara Barat")
         self.assertIsNone(geo("Kabupaten tidak diketahui"))
 

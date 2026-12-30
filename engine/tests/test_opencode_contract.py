@@ -4,6 +4,10 @@ import unittest
 from radar import opencode_bridge as bridge
 
 class ContractTest(unittest.TestCase):
+    def test_payload_order_preserves_newest_source(self):
+        body={"sources":{"post:z-new":"today","post:a-old":"yesterday"}}
+        self.assertEqual(list(json.loads(bridge._payload_json(body))["sources"]),["post:z-new","post:a-old"])
+
     def test_jsonc_preserves_comma_inside_string(self):
         self.assertEqual(json.loads(bridge._jsonc('{"x":"a,}","y":[1,],}')), {"x":"a,}","y":[1]})
 

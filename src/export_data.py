@@ -69,6 +69,8 @@ ALIASES = {
     "Sulteng": "Sulawesi Tengah",
     "Sultra": "Sulawesi Tenggara",
     "Kepri": "Kepulauan Riau",
+    "Kep. Riau": "Kepulauan Riau",
+    "Kep Riau": "Kepulauan Riau",
     "Jabar": "Jawa Barat",
     "Jatim": "Jawa Timur",
     "Jateng": "Jawa Tengah",
@@ -76,8 +78,14 @@ ALIASES = {
     "Sumut": "Sumatera Utara",
     "Sumsel": "Sumatera Selatan",
     "Bangka Belitung": "Kepulauan Bangka Belitung",
+    "Kep. Bangka Belitung": "Kepulauan Bangka Belitung",
+    "Kep Bangka Belitung": "Kepulauan Bangka Belitung",
 }
 DISTRICTS = {
+    "Batam": "Kepulauan Riau",
+    "Natuna": "Kepulauan Riau",
+    "Bintan": "Kepulauan Riau",
+    "Kepulauan Anambas": "Kepulauan Riau",
     "Jepara": "Jawa Tengah",
     "Banjarnegara": "Jawa Tengah",
     "Kebumen": "Jawa Tengah",
