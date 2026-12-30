@@ -19,3 +19,6 @@ Jalankan fixture `test_recruitment_intent.py` dan `tests/browser/recruitment.cjs
 
 ### Penyempurnaan tampilan
 Atlas menghitung kebutuhan klaster/divisi dari aturan eksplisit, prodi yang diutamakan dari aturan prodi, dan daftar tenggat terdekat dari rekrutmen terbuka. Tab pengumuman tim hanya tampil saat filter lama dipilih. Verifikasi dengan `test_minor_polish.py`, pengujian browser Atlas/rekrutmen, dan gate markup pesan asli.
+
+### Atlas ringkas
+Sesuai evaluasi pengguna, Atlas hanya menampilkan tiga angka utama (jumlah tim, rekrutmen dibuka, provinsi), peta, daftar provinsi, periode, tenggat terdekat, dan arsip. Panel statistik status, klaster, prodi, dan divisi ditiadakan karena mengulang atau kurang relevan. Filter status dan data akademik di direktori tetap tersedia. QA browser memastikan panel lama tidak ada, tiga metrik tetap sejajar pada desktop/mobile, dan filter kontak langsung tetap berfungsi.

@@ -11,22 +11,15 @@ const baseURL=process.argv[2];
   const p=await context.newPage();let errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.goto("/statistik/");await p.waitForSelector("#map svg");
   const metrics=async()=>p.locator("#metrics strong").evaluateAll(x=>x.map(n=>Number(n.textContent)));
-  const check=async rows=>assert.deepEqual(await metrics(),[rows.length,rows.filter(i=>i.status==="open").length,new Set(rows.map(i=>i.province).filter(Boolean)).size,rows.filter(i=>i.status==="contact").length]);
+  const check=async rows=>assert.deepEqual(await metrics(),[rows.length,rows.filter(i=>i.status==="open").length,new Set(rows.map(i=>i.province).filter(Boolean)).size]);
   await check(items);
-  for(const key of ["open","contact","future","info","closed","unknown"]){
-    const tile=p.locator(".atlasState-"+key);
-    const expected=items.filter(i=>i.status===key).length;
-    if(expected) assert.equal(Number(await tile.locator("strong").textContent()),expected);
-    else assert.equal(await tile.count(),0);
-  }
-  const barCounts=async n=>p.locator("#breakdown .atlasStory").nth(n).locator(".atlasBarHead").evaluateAll(x=>x.map(n=>[n.firstElementChild.textContent,Number(n.lastElementChild.textContent)]));
-  const wanted=(i,scope)=>(i.eligibilityRules||[]).filter(r=>r.scope===scope&&["required","preferred"].includes(r.rule)&&r.target).map(r=>r.target);
-  function counted(get){const m=new Map();for(const i of items) for(const n of new Set(get(i)||[])) m.set(n,(m.get(n)||0)+1);return m;}
-  for (const [n,get] of [[1,i=>wanted(i,"cluster")],[2,i=>i.preferredPrograms],[3,i=>wanted(i,"division")]]){
-    const actual=await barCounts(n),expected=counted(get);
-    for(const [k,count] of actual)assert.equal(count,expected.get(k),k);
-    assert.equal(actual.length,Math.min(n===1?Infinity:7,expected.size));
-  }
+  assert.deepEqual(await p.locator("#metrics small").allTextContents(),["Jumlah tim","Rekrutmen dibuka","Jumlah provinsi"]);
+  assert.equal(await p.locator("#metrics").evaluate(el=>getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length),3);
+  assert.equal(await p.locator("#breakdown, .atlasStateGrid, .atlasMeter").count(),0);
+  for(const label of ["Status rekrutmen","Klaster yang dibutuhkan","Prodi yang diutamakan","Divisi yang dibutuhkan"])
+    assert.equal(await p.getByRole("heading",{name:label,exact:true}).count(),0);
+  await p.locator("#statuses [data-status='contact']").click();await check(items.filter(i=>i.status==="contact"));
+  await p.locator("#statuses [data-status='all']").click();await check(items);
   const expected=items.filter(i=>i.status==="open"&&i.deadline).sort((a,b)=>a.deadline.localeCompare(b.deadline)||a.title.localeCompare(b.title,"id")).slice(0,5);
   assert.deepEqual(await p.locator(".atlas-deadlines time").evaluateAll(x=>x.map(n=>n.dateTime)),expected.map(i=>i.deadline));
   assert(!(await p.locator("#content").innerText()).includes("Tenggat diketahui"));

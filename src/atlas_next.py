@@ -66,7 +66,6 @@ def render(ctx):
  <div id="periodOverview" class="periodOverview"></div>
  <p id="periodUnknown" class="periodUnknown"></p>
 </section>
-<section id="breakdown" class="atlasBreakdown" aria-label="Statistik rekrutmen dan kebutuhan tim"></section>
 <section id="atlasSchedule" class="atlasSchedule" aria-labelledby="atlasScheduleTitle" hidden><div id="scheduleStats"></div></section>
 <details id="official" class="officialDetails"><summary>Referensi pelaksanaan KKN UGM periode II 2026</summary><section class="officialContext" aria-labelledby="officialTitle">
  <div>

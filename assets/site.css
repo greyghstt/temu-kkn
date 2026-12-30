@@ -1514,20 +1514,7 @@ footer a {
 #ranking button:focus-visible {
   outline-offset: -3px;
 }
-#breakdown {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 20px 0;
-}
-#breakdown > div {
-  max-height: 340px;
-  padding: 20px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
-}
+
 .bar {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1638,9 +1625,7 @@ progress {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 18px;
   }
-  #breakdown {
-    grid-template-columns: 1fr 1fr;
-  }
+
 }
 @media (max-width: 900px) {
   .hero {
@@ -1954,9 +1939,7 @@ progress {
   }
 }
 @media (max-width: 560px) {
-  #breakdown {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   .heading small {
     width: 100%;
   }

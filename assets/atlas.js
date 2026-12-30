@@ -87,7 +87,6 @@
       ["Jumlah tim", rows.length],
       ["Rekrutmen dibuka", rows.filter(i => i.status === "open").length],
       ["Jumlah provinsi", countBy(rows, i => i.province).length],
-      ["Kontak langsung", rows.filter(i => i.status === "contact").length],
     ];
     for (const [label, n] of values) {
       const el = node("div");
@@ -104,8 +103,7 @@
         "Tidak ada tim. Coba ubah filter.";
       return;
     }
-    const mapped = rows.filter(i => i.province).length;
-    el.textContent = mapped === rows.length ? "" : (rows.length - mapped) + " tim belum memiliki lokasi provinsi.";
+    el.textContent = "";
   }
 
   function renderLegend(totals, maxCount, selected) {
@@ -368,42 +366,6 @@
     }
   }
 
-  function scopeLink(v, tabValue, extra = {}) {
-    const q = new URLSearchParams({status: tabValue || "all"});
-    if (v.period) q.set("period", String(v.period));
-    if (v.province) q.set("province", v.province);
-    for (const [k, x] of Object.entries(extra)) q.set(k, String(x));
-    return "/?" + q.toString();
-  }
-  function story(title, note) {
-    const section = node("section", "atlasStory");
-    const head = node("div", "storyHead");
-    head.append(node("h2", "", title));
-    if (note) head.append(node("p", "storyNote", note));
-    section.append(head);
-    return section;
-  }
-  function bars(title, note, rows, hrefFor, tone) {
-    const section = story(title, note);
-    if (!rows.length) {
-      section.append(node("p", "storyEmpty", "Belum ada data pada pilihan ini."));
-      return section;
-    }
-    const max = Math.max(1, ...rows.map(r => r[1]));
-    const list = node("ul", "atlasBars");
-    for (const [label, value] of rows) {
-      const row = node("li", "atlasBar");
-      const head = node("div", "atlasBarHead");
-      const href = hrefFor ? hrefFor(label) : null;
-      head.append(href ? link(label, href) : node("span", "", label), node("strong", "", String(value)));
-      const bar = node("meter", "atlasMeter " + (tone || ""));
-      bar.min = 0; bar.max = max; bar.value = value;
-      bar.setAttribute("aria-label", label + ": " + value + " tim");
-      row.append(head, bar); list.append(row);
-    }
-    section.append(list);
-    return section;
-  }
   function renderPeriods(all, v, currentTab) {
     const box = $("#periodOverview"), unknown = $("#periodUnknown");
     if (!box || !unknown) return;
@@ -421,41 +383,6 @@
     }
     const n = scoped.filter(i => !i.period || !["1","2","3","4"].includes(String(i.period))).length;
     unknown.textContent = n ? n + " tim belum memiliki informasi periode." : "";
-  }
-  function statusStory(counts, statuses, v, total) {
-    const section = story("Status rekrutmen", "");
-    const grid = node("div", "atlasStateGrid");
-    for (const [label, value] of counts) {
-      if (!value) continue;
-      const key = statuses.find(s => s[0] === label)[1];
-      const a = link("", scopeLink(v, key));
-      a.className = "atlasStateTile atlasState-" + key;
-      const pct = total ? Math.round(value / total * 100) : 0;
-      const line = node("div", "atlasStateLine");
-      line.append(node("strong", "", String(value)), node("small", "", total ? pct + "%" : "—"));
-      a.append(node("span", "", label), line); grid.append(a);
-    }
-    if (!counts.some(([,value]) => value)) section.append(node("p","storyEmpty","Belum ada tim pada pilihan ini."));
-    else section.append(grid);
-    return section;
-  }
-  function renderBreakdown(rows, v, currentTab, allItems) {
-    const box = $("#breakdown");
-    if (!box) return;
-    const preferred = countBy(rows, i => i.preferredPrograms || []).slice(0, 7);
-    const wanted = (i, scope) => (i.eligibilityRules || []).filter(r =>
-      r.scope === scope && ["required","preferred"].includes(r.rule) && r.target).map(r => r.target);
-    const roles = countBy(rows, i => wanted(i,"division")).slice(0, 7);
-    const clusters = countBy(rows, i => wanted(i,"cluster"));
-    const statuses = [["Dibuka","open"],["Kontak langsung","contact"],["Akan dibuka","future"],["Pengumuman tim","info"],["Ditutup","closed"],["Cek jadwal","unknown"]];
-    const base = allItems.filter(i => (!v.period || String(i.period) === String(v.period)) && (!v.province || (i.province || MISSING) === v.province));
-    const stateCounts = statuses.map(([label,key]) => [label, base.filter(i => i.status === key).length]);
-    box.replaceChildren(
-      statusStory(stateCounts, statuses, v, base.length),
-      bars("Klaster yang dibutuhkan", "", clusters, null),
-      bars("Prodi yang diutamakan", "", preferred, null),
-      bars("Divisi yang dibutuhkan", "", roles, null)
-    );
   }
   function renderSchedule(rows, v, currentTab) {
     const box = $("#scheduleStats");
@@ -687,7 +614,6 @@
     }
 
     renderPeriods(allItems, v, currentTab);
-    renderBreakdown(rows, v, currentTab, allItems);
     renderSchedule(rows, v, currentTab);
 
     const filterKey = [currentTab, v.period || "", v.province || ""].join("|");

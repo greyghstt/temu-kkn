@@ -55,54 +55,6 @@
   text-underline-offset: 3px;
 }
 
-#breakdown {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin: 16px 0;
-}
-#breakdown .atlasStory {
-  min-width: 0;
-  padding: clamp(14px, 2vw, 22px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
-  color: var(--ink);
-}
-#breakdown .storyHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 10px;
-}
-#breakdown .storyHead > div {
-  min-width: 0;
-}
-#breakdown h2 {
-  margin: 0;
-  color: var(--ink);
-  font: 600 clamp(1.05rem, 1.6vw, 1.3rem) / 1.2 var(--font-display);
-  letter-spacing: -0.015em;
-}
-#breakdown .storyNote {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-#breakdown .storyEmpty {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px dashed var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
 /* Official UGM 2026 context, deliberately separate from observed 2027 */
 body[data-view="atlas"] #official .officialContext {
   display: grid;
@@ -438,13 +390,7 @@ body[data-view="atlas"] #history {
     align-items: flex-start;
     text-align: left;
   }
-  #breakdown {
-    gap: 12px;
-    margin: 12px 0;
-  }
-  #breakdown .atlasStory {
-    padding: 12px;
-  }
+
   .trendChart {
     max-height: 240px;
   }
@@ -510,9 +456,7 @@ body[data-view="atlas"] #history {
   }
 }
 @media (max-width: 380px) {
-  #breakdown .atlasStory {
-    padding: 10px;
-  }
+
   .trendChart {
     max-height: 220px;
   }

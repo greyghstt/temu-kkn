@@ -110,7 +110,7 @@ details > summary::after {
 details[open] > summary::after { transform: translateY(-25%) rotate(225deg); }
 details > summary:hover { text-decoration: none; color: var(--accent); }
 footer .site-context { color: var(--muted); font-size: 12px; }
-#breakdown .storyHead { min-height: 0; }
+
 @media (max-width: 480px) {
   .program-menu { width: min(310px, calc(100vw - 32px)); }
 }
