@@ -19,6 +19,8 @@
     STATES = {
       open: "Dibuka",
       future: "Segera buka",
+      contact: "Kontak langsung",
+      info: "Info tim",
       unknown: "Cek jadwal",
       closed: "Ditutup",
     },

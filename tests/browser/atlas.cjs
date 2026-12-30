@@ -13,7 +13,7 @@ const baseURL=process.argv[2];
   const metrics=async()=>p.locator("#metrics strong").evaluateAll(x=>x.map(n=>Number(n.textContent)));
   const check=async rows=>assert.deepEqual(await metrics(),[rows.length,rows.filter(i=>i.status==="open").length,new Set(rows.map(i=>i.province).filter(Boolean)).size,rows.filter(i=>i.deadline).length]);
   await check(items);
-  for(const key of ["open","future","closed","unknown"]){
+  for(const key of ["open","contact","future","info","closed","unknown"]){
     const tile=p.locator(".atlasState-"+key);
     assert.equal(Number(await tile.locator("strong").textContent()),items.filter(i=>i.status===key).length);
   }

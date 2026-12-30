@@ -250,7 +250,7 @@ def apply(group, root, context=None, canonical=False):
             r=parse_schedule(latest.get("body") or "",datetime.now(WIB),date_time(latest["publishedAt"]),latest.get("kind"),facts=facts)
             dl,at=r["deadline"],r["deadlineAt"]
             if dl and r["status"]!="verify":
-                latest.update(status=r["status"],deadline=dl.isoformat(),deadlineAt=at.isoformat() if at else None,starts=r["starts"].isoformat() if r["starts"] else None,events=r["events"],daysLeft=(dl-datetime.now(WIB).date()).days)
+                latest.update(status=r["status"],deadline=dl.isoformat(),deadlineAt=at.isoformat() if at else None,starts=r["starts"].isoformat() if r["starts"] else None,events=r["events"],daysLeft=(dl-datetime.now(WIB).date()).days,recruitmentMode=r["recruitmentMode"],scheduleNote=r["scheduleNote"])
     loc=latest.get("location")
     if p and p.get("location"):
         loc=p["location"]["text"]
@@ -379,71 +379,96 @@ def expand_compact(raw):
 def merge_groups(groups):
     """Collapse confirmed same team/year/period/location, retain post IDs.
 
-    Same province plus distinct explicit team name and same known period is
-    sufficient identity. If period is missing, require shared guide, explicit
-    extension, or identical application form and specific location. Distinct
-    known periods never merge. Generic location labels never merge.
+    Confirm named teams by period/province, shared source, or team social
+    identity for teasers. Near-identical direct recruitment requires shared
+    contact and exact location. Conflicting known periods never merge.
     """
-    buckets={}
-    for group in groups.values():
+    from recruitment import direct_repost
+    from export_data import is_known_name
+    def confirmed_name(i):
+        title=i.get("title") or ""
+        return normalized(title) if is_known_name(title) and name_ok(title) else ""
+    def socials(group):
+        return {k for item in group for k in item.get("_social",[])}
+    def teaser(i):
+        return i.get("recruitmentMode") in ("info","upcoming")
+    clusters=[]
+    for group in sorted(groups.values(),key=lambda g:g[0].get("publishedAt") or "",reverse=True):
         a=group[0]
-        title=a.get("title") or ""
-        if title.startswith("KKN · ") or title=="Nama tim belum diketahui" or not a.get("province") or not name_ok(title):
-            key=("id",a["id"])
-        else:
-            key=("team",normalized(title),a.get("year"),a.get("province"))
-        buckets.setdefault(key,[]).append(group)
-    out={}
-    for key, candidates in buckets.items():
-        clusters=[]
-        for group in sorted(candidates,key=lambda g:g[0].get("publishedAt") or "",reverse=True):
-            a=group[0]
-            chosen=None
-            for cluster in clusters:
-                b=cluster[0][0]
-                p1,p2=a.get("period"),b.get("period")
-                same_period=p1 is not None and p1==p2
-                known_periods={g[0].get("period") for g in cluster if g[0].get("period") is not None}
-                compatible=p1 is None or not known_periods or known_periods=={p1}
-                same_form=bool(a.get("applyUrl") and a.get("applyUrl")==b.get("applyUrl")
-                               and a.get("location") and normalized(a["location"])==normalized(b.get("location") or "")
-                               and normalized(a["location"])!=normalized(a.get("province") or ""))
-                same_guide=bool(a.get("guideUrl") and a.get("guideUrl")==b.get("guideUrl"))
-                ext=bool(a.get("kind")=="extension" or b.get("kind")=="extension")
-                if compatible and (same_period or same_guide or ext or same_form):
-                    chosen=cluster;break
-            if chosen is None:clusters.append([group])
-            else:chosen.append(group)
+        matches=[]
         for cluster in clusters:
-            merged=sorted((i for g in cluster for i in g),key=lambda i:i.get("publishedAt") or "",reverse=True)
-            latest=merged[0]
-            if len(cluster)>1:
-                # Most recent announcement is authoritative; a verified prior
-                # registration range fills omission only for same team/period,
-                # never for a newer cancellation or ambiguous extension.
-                previous=next((g[0] for g in cluster[1:] if g[0].get("deadline") and g[0].get("status")!="verify"),None)
-                if previous and not latest.get("deadline") and latest.get("status") not in ("closed","future") and latest.get("kind") in ("recruitment","initiator","unknown") and previous.get("kind") not in ("closing","cancellation"):
-                    for k in ("deadline","deadlineAt","starts","daysLeft","status","events"):latest[k]=previous.get(k)
-                if not latest.get("applyUrl") and latest.get("kind") not in ("closing","cancellation"):
-                    source=next((g[0] for g in cluster[1:] if g[0].get("applyUrl")),None)
-                    if source:latest["applyUrl"]=source["applyUrl"];latest["hasLink"]=True
-                if not latest.get("guideUrl"):
-                    source=next((g[0] for g in cluster[1:] if g[0].get("guideUrl")),None)
-                    if source:
-                        for k in ("guideUrl","guidePages","guideMethod","guideAnalyzed"):latest[k]=source.get(k)
-                if not latest.get("period"):
-                    periods={i.get("period") for i in merged if i.get("period")}
-                    if len(periods)==1:latest["period"]=periods.pop()
-                # Fill only stable descriptive sections, never old eligibility.
-                p=latest.get("semanticProfile") or {}
-                for old in merged[1:]:
-                    q=old.get("semanticProfile") or {}
-                    for k in ("summary","theme","location","programs"):
-                        if not p.get(k) and q.get(k):p[k]=q[k]
-                latest["semanticProfile"]=p
-                if p.get("summary"):latest["profileSummary"]=" ".join(f["text"].rstrip(".")+"." for f in p["summary"])
-                if p.get("theme"):latest["theme"]=p["theme"]["text"]
-            for i in merged:
-                i["latestId"]=latest["id"];i["repeatCount"]=len(merged);i["title"]=latest["title"]
-            out[latest["id"]]=merged
+            b=cluster[0][0]
+            if a.get("year")!=b.get("year") or not a.get("year"):continue
+            known_periods={g[0].get("period") for g in cluster if g[0].get("period") is not None}
+            p1=a.get("period")
+            if p1 is not None and known_periods and known_periods!={p1}:continue
+            an,bn=confirmed_name(a),confirmed_name(b)
+            same_name=bool(an and an==bn)
+            same_province=bool(a.get("province") and a["province"]==b.get("province"))
+            # Explicitly labelled team social account is a strong match for
+            # a teaser and its eventual recruitment even if the title or
+            # province is missing in the earlier announcement.
+            a_social=socials(group)
+            cluster_social={k for g in cluster for k in socials(g)}
+            same_social=bool(a_social&cluster_social)
+            # A generic teaser in the same campaign is not a second team.
+            teaser_pair=teaser(a) or any(teaser(g[0]) for g in cluster)
+            if teaser_pair and same_social and (same_province or not a.get("province") or not b.get("province")):
+                matches.append(cluster);continue
+            if teaser_pair and same_name and len(re.findall(r"\w+",a.get("title") or ""))>=2 and (same_province or not a.get("province") or not b.get("province")):
+                if p1 is not None and p1 in known_periods:
+                    matches.append(cluster);continue
+            if direct_repost(a,b):
+                matches.append(cluster);continue
+            if not same_name or not same_province:continue
+            same_period=p1 is not None and p1 in known_periods
+            same_form=bool(a.get("applyUrl") and a.get("applyUrl")==b.get("applyUrl") and a.get("location")
+                           and normalized(a["location"])==normalized(b.get("location") or "") and normalized(a["location"])!=normalized(a.get("province") or ""))
+            same_guide=bool(a.get("guideUrl") and a.get("guideUrl")==b.get("guideUrl"))
+            ext=bool(a.get("kind")=="extension" or b.get("kind")=="extension")
+            if same_period or same_guide or ext or same_form:matches.append(cluster)
+        if len(matches)==1:matches[0].append(group)
+        else:clusters.append([group])
+    out={}
+    for cluster in clusters:
+        merged=sorted((i for g in cluster for i in g),key=lambda i:i.get("publishedAt") or "",reverse=True)
+        latest=merged[0]
+        if len(cluster)>1:
+            # If a later general team announcement follows a dated campaign,
+            # it does not reopen recruitment. Explicit upcoming recruitment is separate.
+            if latest.get("status")=="info":
+                previous_campaign=next((i for i in merged[1:] if i.get("status") in ("open","closed","contact") and i.get("recruitmentMode") not in ("info","upcoming")),None)
+                if previous_campaign:
+                    for k in ("deadline","deadlineAt","starts","daysLeft","status","events","recruitmentMode","scheduleNote"):latest[k]=previous_campaign.get(k)
+            # Most recent announcement is authoritative; a verified prior
+            # registration range fills omission only for same team/period,
+            # never for a newer cancellation or ambiguous extension.
+            previous=next((g[0] for g in cluster[1:] if g[0].get("deadline") and g[0].get("status")!="verify"),None)
+            if previous and not latest.get("deadline") and latest.get("status") not in ("closed","future","contact") and latest.get("kind") in ("recruitment","initiator","unknown") and previous.get("kind") not in ("closing","cancellation"):
+                for k in ("deadline","deadlineAt","starts","daysLeft","status","events","recruitmentMode","scheduleNote"):latest[k]=previous.get(k)
+            if not latest.get("applyUrl") and latest.get("kind") not in ("closing","cancellation"):
+                source=next((g[0] for g in cluster[1:] if g[0].get("applyUrl")),None)
+                if source:latest["applyUrl"]=source["applyUrl"];latest["hasLink"]=True
+            if not latest.get("guideUrl"):
+                source=next((g[0] for g in cluster[1:] if g[0].get("guideUrl")),None)
+                if source:
+                    for k in ("guideUrl","guidePages","guideMethod","guideAnalyzed"):latest[k]=source.get(k)
+            if not latest.get("period"):
+                periods={i.get("period") for i in merged if i.get("period")}
+                if len(periods)==1:latest["period"]=periods.pop()
+            # Fill only stable descriptive sections, never old eligibility.
+            p=latest.get("semanticProfile") or {}
+            for old in merged[1:]:
+                q=old.get("semanticProfile") or {}
+                for k in ("summary","theme","location","programs"):
+                    if not p.get(k) and q.get(k):p[k]=q[k]
+            latest["semanticProfile"]=p
+            if p.get("summary"):latest["profileSummary"]=" ".join(f["text"].rstrip(".")+"." for f in p["summary"])
+            if p.get("theme"):latest["theme"]=p["theme"]["text"]
+        if not confirmed_name(latest):
+            named=next((i["title"] for i in merged if confirmed_name(i)),None)
+            if named:latest["title"]=named
+        for i in merged:
+            i["latestId"]=latest["id"];i["repeatCount"]=len(merged);i["title"]=latest["title"]
+        out[latest["id"]]=merged
     return out

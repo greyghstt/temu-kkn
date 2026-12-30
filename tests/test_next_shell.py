@@ -73,7 +73,7 @@ class NextShellTest(unittest.TestCase):
         self.assertEqual(html.count("bukan situs resmi UGM"), 1)
         self.assertNotIn("data otomatis", html)
         self.assertIn('<footer class="wrap"><a href="/tentang/">Tentang &amp; sumber</a><span class="site-context">Ringkasan otomatis, bukan situs resmi UGM.</span></footer>', html)
-        self.assertIn("1 rekrutmen KKN-PPM UGM 2027", html)
+        self.assertIn("1 tim dan peluang KKN-PPM UGM 2027", html)
         for label in ("Dibuka", "Tenggat hari ini", "Tenggat 7 hari", "Provinsi"):
             self.assertIn(f"<dt>{label}</dt>", html)
 

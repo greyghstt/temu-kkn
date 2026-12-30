@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+from recruitment import mode as recruitment_mode, confirmed_completion, last_day, private_keys
 
 WIB = timezone(timedelta(hours=7))
 SOURCE = "biro-jodoh-kkn-ugm"
@@ -788,7 +789,10 @@ def _anchor_announcement(text, pub, kind):
 
 
 def parse_schedule(text, now, pub, kind, facts=None):
-    raw = _parse_source_events(_anchor_announcement(text, pub, kind), "announcement")
+    announcement = text
+    raw = _parse_source_events(_anchor_announcement(announcement, pub, kind), "announcement")
+    if pub and kind in ("recruitment","initiator") and last_day(announcement) and not any(e["kind"]=="registration_close" for e in raw):
+        raw.append(_event_dict("registration_close",pub.date(),None,None,None,"announcement",False))
     for fact in facts or []:
         if not isinstance(fact, dict) or fact.get("topic") not in (None, "Jadwal"):
             continue
@@ -823,7 +827,7 @@ def parse_schedule(text, now, pub, kind, facts=None):
     revised_announcement = [e for e in announcement_closes if e["revised"]]
     announcement_conflict = False
     extended = []
-    if kind in ("extension", "recruitment") and revised_announcement:
+    if kind in ("extension", "recruitment", "initiator") and revised_announcement:
         revised_dates = {e["date"] for e in revised_announcement}
         latest = max(revised_dates)
         if len(revised_dates) == 1 and not any(
@@ -888,15 +892,24 @@ def parse_schedule(text, now, pub, kind, facts=None):
     post_registration_closed = (kind in ("recruitment","extension","initiator")
                                 and stage_elapsed and all(elapsed(e) for e in valid_closes)
                                 and not any(plausible(e) and not elapsed(e) for e in opens))
-    if kind in ("cancellation", "closing"):
+    # An explicit same-day last call plus a same-day announced selection
+    # resolves status (not the contradictory exact deadline) if a revised
+    # date repeats the publication day/month with the following year.
+    year_conflict_closed=False
+    if pub and now.date()>pub.date() and invalid_revised and re.search(r"(?i)\b(?:last call|hari terakhir|last day)\b",announcement):
+        year_conflict_closed=any(e["revised"] and date.fromisoformat(e["date"])==_safe_date(pub.year+1,pub.month,pub.day) for e in closes) and any(e["kind"]=="results" and e["date"]==pub.date().isoformat() for e in raw) and all(elapsed(e) for e in valid_closes)
+    campaign=recruitment_mode(announcement,bool(links_of(announcement)[1]),kind)
+    if kind in ("cancellation", "closing") or confirmed_completion(announcement):
         status = "closed"
         at = None
+    elif year_conflict_closed:
+        status, dl, at = "closed", None, None
     elif conflict:
         status = "closed" if (all_elapsed and not invalid_revised) or post_registration_closed else "verify"
         dl = None
         at = None
     elif not dl:
-        status = "closed" if post_registration_closed else "future" if kind=="recruitment" and re.search(r"(?i)\b(?:segera hadir|coming soon)\s*[:!–-]?\s*(?:open recruitment|rekrutmen|oprec)", text) else "unknown"
+        status = "closed" if post_registration_closed else {"upcoming":"future", "info":"info", "direct":"contact"}.get(campaign,"unknown")
     elif pub and (dl - pub.date()).days > 60:
         status = "closed" if post_registration_closed else "verify"
         dl = None
@@ -935,7 +948,7 @@ def parse_schedule(text, now, pub, kind, facts=None):
         if e["kind"] not in ("registration_open", "registration_close")
     )
     events = _dedup_events(final)
-    return dict(status=status, deadline=dl, deadlineAt=at, starts=starts, events=events)
+    return dict(status=status, deadline=dl, deadlineAt=at, starts=starts, events=events, recruitmentMode=campaign, scheduleNote="Tahun pada pengumuman perpanjangan bertentangan dengan jadwal seleksi. Pendaftaran telah berakhir; tenggat tepat belum terkonfirmasi." if year_conflict_closed else None)
 
 
 def schedule(text, now, pub, kind):
@@ -945,7 +958,7 @@ def schedule(text, now, pub, kind):
 
 def _schedule_facts(item):
     facts = []
-    for fact in item.get("guideFacts") or []:
+    for fact in list(item.get("guideFacts") or []) + list(item.get("timelineFacts") or []):
         if isinstance(fact, dict):
             facts.append(dict(fact, source="guide"))
     for fact in item.get("posterFacts") or []:
@@ -970,6 +983,8 @@ def _apply_schedule(item, now):
         daysLeft=(dl - now.date()).days if dl else None,
         starts=result["starts"].isoformat() if result["starts"] else None,
         events=result["events"],
+        recruitmentMode=result["recruitmentMode"],
+        scheduleNote=result["scheduleNote"],
     )
 
 
@@ -977,7 +992,7 @@ def classify(text, kind):
     intro = literal(text[:280]).lower()
     if kind in ("cancellation", "sales"):
         return kind
-    if re.search(r"\b(?:tim pengusung|open pengusung)\b", intro):
+    if re.search(r"\b(?:tim (?:inti )?pengusung|open pengusung|tim bidding)\b", intro):
         return "initiator"
     if re.search("(?:pendaftaran|oprec) (?:telah|sudah|resmi) ditutup", intro):
         return "closing"
@@ -1068,6 +1083,8 @@ def geo(s):
             if m[0].lower() == "riau" and s[m.end() : m.end() + 10].lower().startswith(
                 " islands"
             ):
+                continue
+            if m[0].lower() == "riau" and re.match(r"\s+silip\b",s[m.end():],re.I):
                 continue
             if m[0].lower() == "barat":
                 continue
@@ -1490,7 +1507,10 @@ def project(row, cache, now):
             *(f["text"] for f in facts),
         ]
     )
+    social, contacts = private_keys(row["body"])
     return dict(
+        _social=social, _contacts=contacts,
+        recruitmentMode=result["recruitmentMode"], scheduleNote=result["scheduleNote"],
         id=uid,
         title=title,
         team=literal(an.get("team")) or None,
@@ -1718,6 +1738,96 @@ def poster_quotes(root, items, rows, now=None):
         _apply_evidence_fields(i)
 
 
+def reviewed_poster_facts(root, items, rows, now):
+    """Only source-bound, manually verified schedule quotations from supplied posters."""
+    ledger = root / "reviewed" / "schedule.json"
+    try:
+        records=json.loads(ledger.read_text())
+    except (OSError,ValueError):
+        return
+    if not isinstance(records,dict):return
+    originals={hashlib.sha256(r["external_id"].encode()).hexdigest()[:10]:r["body"] or "" for r in rows}
+    checked={}
+    for item in items:
+        rec=records.get(item["id"])
+        if not isinstance(rec,dict) or rec.get("body")!=hashlib.sha256(originals.get(item["id"],"").encode()).hexdigest():continue
+        if not rec.get("link") or rec["link"] not in item.get("links",[]):continue
+        filename=rec.get("file","")
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+\.(?:webp|png|jpg|jpeg)",filename):continue
+        file=root/"reviewed"/filename
+        if filename not in checked:
+            try:checked[filename]=hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() and not file.is_symlink() and file.stat().st_size<=20*1024**2 else None
+            except OSError:checked[filename]=None
+        if not checked[filename] or checked[filename]!=rec.get("sha256"):continue
+        facts=rec.get("schedule")
+        if not isinstance(facts,list):continue
+        for text in facts[:12]:
+            if isinstance(text,str) and len(text)<240 and not CONTACT.search(text) and not URL.search(text) and _parse_source_events(text,"poster"):
+                fact={"topic":"Jadwal","text":literal(text)}
+                if fact not in item["posterFacts"]:item["posterFacts"].append(fact)
+        _apply_schedule(item,now)
+
+def archive_schedule_facts(root, items, now):
+    """Recover omitted timeline facts from a uniquely bound vision archive.
+    Conflicting dates or document revisions remain for review, not publication.
+    """
+    archive = root / "vision" / "archive.sqlite"
+    ledger = root / "guidebooks" / "sources.json"
+    try:
+        records = json.loads(ledger.read_text())
+        con = sqlite3.connect(archive.as_uri() + "?mode=ro", uri=True, timeout=5)
+    except (OSError, ValueError, sqlite3.Error):
+        return
+    if not isinstance(records, dict):
+        con.close()
+        return
+    timeline = re.compile(r"\b(?:lini\s*masa|timeline|jadwal\s+(?:rekrutmen|pendaftaran|seleksi)|rangkaian\s+seleksi)\b", re.I)
+    cache = {}
+    try:
+        for item in items:
+            if item.get("status") not in {"open", "future", "unknown", "closed"}:
+                continue
+            if item.get("status") == "closed" and not item.get("deadline"):
+                continue
+            files = _ledger_files(records.get(item.get("guideUrl")))
+            if len(files) != 1 or not re.fullmatch(r"[0-9a-f]{64}\.pdf", files[0]):
+                continue
+            digest = files[0][:-4]
+            if digest not in cache:
+                facts = []
+                for page, md in con.execute("SELECT n,md FROM pages WHERE digest=? ORDER BY n", (digest,)):
+                    if not timeline.search(md):
+                        continue
+                    for raw in md.splitlines():
+                        line = literal(raw)
+                        if not line or len(line)>240 or CONTACT.search(line) or URL.search(line):
+                            continue
+                        if _parse_source_events(line, "guide"):
+                            facts.append({"page":page, "topic":"Jadwal", "text":line})
+                cache[digest] = facts
+            facts = cache[digest]
+            if not facts:
+                continue
+            guide_only = dict(item, body="", posterFacts=[], guideFacts=[], timelineFacts=facts)
+            _apply_schedule(guide_only, now)
+            candidate = guide_only.get("deadline")
+            if not candidate or (item.get("deadline") and candidate != item["deadline"]):
+                continue
+            # Keep the deterministic schedule layer separate from descriptive
+            # LLM evidence, so adding a date does not invalidate full profiles.
+            trial = dict(item, timelineFacts=facts)
+            _apply_schedule(trial, now)
+            if trial.get("deadline") != candidate:
+                continue
+            if item.get("deadlineAt") and trial.get("deadlineAt") != item["deadlineAt"]:
+                continue
+            item.update(trial)
+            item["guideAnalyzed"] = True
+    except sqlite3.Error:
+        return
+    finally:
+        con.close()
+
 def export(db_path):
     db = Path(db_path).resolve()
     con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=10)
@@ -1746,6 +1856,8 @@ def export(db_path):
     if not items or len(items) != len({i["id"] for i in items}):
         raise ValueError("No public posts or conflicting IDs")
     poster_quotes(db.parent / "vision", items, rows, now)
+    reviewed_poster_facts(db.parent / "vision", items, rows, now)
+    archive_schedule_facts(db.parent, items, now)
 
     def identity(i):
         return (
@@ -1837,7 +1949,7 @@ def export(db_path):
         # cancellation/closure always wins. Never use an interview date as a close.
         if len(group) > 1 and latest.get("kind") in ("recruitment", "extension", "initiator"):
             latest_direct = [e for e in latest.get("events", []) if e["kind"] == "registration_close" and e["source"] == "announcement"]
-            if not latest_direct and latest.get("kind") != "extension" and latest.get("status") not in ("closed","future"):
+            if not latest_direct and latest.get("kind") != "extension" and latest.get("status") not in ("closed","future","contact"):
                 prior = next((x for x in group[1:] if x.get("kind") in ("closing","cancellation") or any(e["kind"] == "registration_close" and e["source"] == "announcement" for e in x.get("events",[]))),None)
                 if prior and prior.get("deadline") and prior.get("kind") not in ("closing","cancellation") and prior.get("status") != "verify":
                     for k in ("deadline","deadlineAt","starts","daysLeft","status"):
@@ -1883,7 +1995,7 @@ def export(db_path):
                     )
     items.sort(
         key=lambda i: (
-            {"open": 0, "future": 1, "unknown": 2, "verify": 3, "closed": 4}[i["status"]],
+            {"open": 0, "contact": 1, "future": 2, "info": 3, "unknown": 4, "verify": 5, "closed": 6}[i["status"]],
             i["deadline"] or "9999",
         )
     )

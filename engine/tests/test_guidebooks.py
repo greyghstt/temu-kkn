@@ -19,6 +19,10 @@ class Guidebooks(unittest.TestCase):
         self.assertEqual(list(g.candidates(body)),['https://bit.ly/abc','https://bit.ly/GuidebookToba'])
         self.assertEqual(list(g.candidates('Guidebook https://bit.ly/formABC')),[])
 
+    def test_explicit_guide_format_berkas_is_not_application_form(self):
+        self.assertEqual(list(g.candidates('Tautan Guidebook\nhttps://bit.ly/FormatBerkasRekrutmenTimContoh\nTautan Pendaftaran\nhttps://bit.ly/RekrutmenTerbukaTimContoh')),['https://bit.ly/FormatBerkasRekrutmenTimContoh'])
+        self.assertEqual(list(g.candidates('Pendaftaran https://bit.ly/FormatBerkasRekrutmenTimContoh')),[])
+
     def test_no_nonpublic_address(self):
         for u in ['http://bit.ly/a','https://bit.ly.bad.com/a','https://127.0.0.1/f.pdf',
                   'https://drive.google.com@127.0.0.1/file/','https://bit.ly:443/a','https://bit.ly/a\n']:

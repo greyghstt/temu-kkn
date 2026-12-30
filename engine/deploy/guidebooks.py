@@ -78,7 +78,7 @@ def candidates(body):
             continue
         if not (LABEL.search(p.path) or p.path.lower().endswith('.pdf')):
             labels=list(LABEL.finditer(before))
-            if not labels or re.search(r'^/(?:form|daftar|pendaftaran|registration)',p.path,re.I):
+            if not labels or (re.search(r'^/(?:form|daftar|pendaftaran|registration)',p.path,re.I) and not re.search(r'^/format[-_]?berkas',p.path,re.I)):
                 continue
             tail=re.sub(r'^\s*pendaftaran(?=\s|[*:]|$)','',before[labels[-1].end():],flags=re.I)
             if re.search('daftar|form|registration|kontak|narahubung|instagram|\\bcp\\b|contact',tail,re.I):

@@ -53,7 +53,7 @@
     return longDate(iso) + (time ? " · " + time + " WIB" : "");
   };
   const bubbleRadius = (n) => Math.min(26, 5 * Math.sqrt(n));
-  const statusOrder = { open: 0, future: 1, unknown: 2, closed: 3 };
+  const statusOrder = { open: 0, contact: 1, future: 2, info: 3, unknown: 4, closed: 5 };
   const sortTeams = (list) =>
     list.slice().sort((a, b) => {
       const order =
@@ -443,7 +443,7 @@
     const preferred = countBy(rows, i => i.preferredPrograms || []).slice(0, 7);
     const roles = countBy(rows, i => i.roles || []).slice(0, 7);
     const clusters = countBy(rows, i => i.clusters || []);
-    const statuses = [["Dibuka","open"],["Segera buka","future"],["Ditutup","closed"],["Cek jadwal","unknown"]];
+    const statuses = [["Dibuka","open"],["Kontak langsung","contact"],["Segera buka","future"],["Info tim","info"],["Ditutup","closed"],["Cek jadwal","unknown"]];
     const base = allItems.filter(i => (!v.period || String(i.period) === String(v.period)) && (!v.province || (i.province || MISSING) === v.province));
     const stateCounts = statuses.map(([label,key]) => [label, base.filter(i => i.status === key).length]);
     box.replaceChildren(

@@ -14,6 +14,8 @@ months = "Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des".split()
 labels = dict(
     open="Dibuka",
     future="Segera buka",
+    contact="Kontak langsung",
+    info="Info tim",
     closed="Ditutup",
     unknown="Cek jadwal",
     verify="Cek jadwal",
@@ -76,8 +78,8 @@ def status(i):
         return "closed"
     if raw == "verify":
         return "unknown"
-    if raw == "future":
-        return "future"
+    if raw in ("future","contact","info"):
+        return raw
     if raw == "open":
         if (
             i.get("starts")
@@ -323,7 +325,7 @@ def directory_home():
     return f"""<section class="hero">
  <div class="hero-copy">
   <h1>Cari tim KKN</h1>
-  <p>{len(items)} rekrutmen KKN-PPM UGM 2027</p>
+  <p>{len(items)} tim dan peluang KKN-PPM UGM 2027</p>
  </div>
  <dl class="hero-metrics">
   <div><dt>Dibuka</dt><dd><a href="/?status=open">{len(opened)}</a></dd></div>
@@ -549,7 +551,7 @@ if __name__ == "__main__":
     fields = {
         "id", "latestId", "title", "location", "province", "region", "roles",
         "theme", "profileSummary", "programPlans", "period", "year", "kind",
-        "kindLabel", "deadline", "deadlineAt", "starts", "events", "status",
+        "kindLabel", "deadline", "deadlineAt", "starts", "events", "status", "recruitmentMode", "scheduleNote",
         "daysLeft", "publishedAt", "hasLink", "applyUrl", "guideUrl",
         "programs", "excludedPrograms", "requiredPrograms", "preferredPrograms",
         "mentionedPrograms", "clusters", "mentionedClusters", "allPrograms",

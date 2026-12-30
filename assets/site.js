@@ -11,6 +11,8 @@ const key = "indeks-kkn-tersimpan",
 const states = {
   open: "Dibuka",
   future: "Segera buka",
+  contact: "Kontak langsung",
+  info: "Info tim",
   unknown: "Cek jadwal",
   closed: "Ditutup",
   all: "Semua",
@@ -991,7 +993,7 @@ function compare(rows) {
   wrap.append(d);
 }
 function defaultCompare(a, b) {
-  const order = { open: 0, future: 1, unknown: 2, closed: 3 };
+  const order = { open: 0, contact: 1, future: 2, info: 3, unknown: 4, closed: 5 };
   const keyOf = (i) =>
     i.status === "future"
       ? i.starts || "9999"
@@ -1023,7 +1025,7 @@ function render() {
           (!v.stage || v.stage === (stageMap[i.id] || stages[0])))) &&
       matches(i, v),
   );
-  for (const b of all("[data-status]")) {
+  for (const b of all("#statuses button[data-status]")) {
     const k = b.dataset.status;
     const n =
       k === "all" ? base.length : base.filter((i) => i.status === k).length;
@@ -1391,7 +1393,7 @@ async function start() {
     if (params.has(k)) set(k, params.get(k));
     if (f && !f.closest("#filters")) f.oninput = change;
   }
-  for (const k of ["open", "future", "unknown", "closed", "all"]) {
+  for (const k of ["open", "contact", "future", "info", "unknown", "closed", "all"]) {
     const b = btn("", () => {
       tab = k;
       change();

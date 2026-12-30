@@ -24,6 +24,8 @@
   var STATUS_FALLBACK = {
     open: "Dibuka",
     future: "Segera buka",
+    contact: "Kontak langsung",
+    info: "Info tim",
     closed: "Ditutup",
     unknown: "Cek jadwal",
     verify: "Cek jadwal",

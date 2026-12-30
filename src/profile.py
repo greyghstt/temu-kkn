@@ -268,6 +268,8 @@ def _state(item, ctx):
         key, label = "open", labels.get("open", "Dibuka")
     elif raw == "future":
         key, label = "future", labels.get("future", "Segera buka")
+    elif raw in ("contact","info"):
+        key, label = raw, labels.get(raw, "Kontak langsung" if raw=="contact" else "Info tim")
     elif raw == "closed":
         key, label = "closed", labels.get("closed", "Ditutup")
     elif raw == "verify":
@@ -316,7 +318,12 @@ def _due_text(item, state, ctx):
         if deadline:
             parts.append("Tenggat " + _deadline_phrase(deadline, deadline_at, ctx))
         return " · ".join(parts) if parts else "Tanggal buka belum diketahui"
+    if key == "contact":
+        return "Periksa ketersediaan melalui narahubung di pengumuman."
+    if key == "info":
+        return "Belum ada jadwal rekrutmen yang diumumkan."
     if key == "closed":
+        if item.get("scheduleNote"):return item["scheduleNote"]
         if deadline:
             return "Tenggat " + _deadline_phrase(deadline, deadline_at, ctx)
         return "Tenggat belum diketahui"
@@ -394,12 +401,12 @@ def _actions(item, state, ctx):
         )
     elif key == "open" and apply_url:
         parts.append(_action_link(apply_url, "Daftar", "primary"))
-    elif key in ("unknown", "verify") and apply_url:
+    elif key in ("unknown", "verify", "contact") and apply_url:
         parts.append(_action_link(apply_url, "Periksa pendaftaran", "primary"))
     elif key == "closed":
         parts.append('<a class="primary" href="/?status=open">Cari tim serupa</a>')
         parts.append('<a class="secondary" href="#asli">Cek pengumuman</a>')
-    elif key in ("future", "unknown", "verify", "archive"):
+    elif key in ("future", "unknown", "verify", "archive", "contact", "info"):
         parts.append('<a class="primary" href="#asli">Cek pengumuman</a>')
     if fresh and key == "open" and not apply_url:
         parts.append('<a class="primary" href="#asli">Cek pengumuman</a>')

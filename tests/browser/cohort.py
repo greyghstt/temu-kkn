@@ -27,10 +27,12 @@ if "quality" in meta:
 for i in items:
     assert i["year"] == 2027 and counts[i["id"]] == i["repeatCount"]
     assert not i["province"] or i["province"] in provinces
-    assert i["status"] in ["open", "future", "unknown", "closed"]
+    assert i["status"] in ["open", "future", "unknown", "closed", "contact", "info"]
     assert (i["status"] == "open") == (root / "oprec" / (i["id"] + ".ics")).exists()
+    if i["status"] in ("contact","info"):
+        assert not i["deadline"]
     if i["status"] == "future":
-        assert i["starts"] or (i["kind"] == "recruitment" and not i["deadline"])
+        assert i["starts"] or (i.get("recruitmentMode") == "upcoming" and not i["deadline"])
 for i in history:
     assert (root / "oprec" / i["id"] / "index.html").exists()
 print("cohort ok", dict(Counter(i["status"] for i in items)))
