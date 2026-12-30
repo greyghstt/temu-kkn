@@ -34,7 +34,7 @@ def read_json(path):
     try: return json.loads(path.read_text())
     except (OSError, ValueError): return {}
 
-def load_sources(group, root, archive, ledger, posters):
+def load_sources(group, root, archive, ledger, posters, include_original=False):
     from export_data import _ledger_files
     sources={}
     used=set()
@@ -60,6 +60,15 @@ def load_sources(group, root, archive, ledger, posters):
         if archive:
             for n,md in archive.execute("select n,md from pages where digest=? order by n",(digest,)):
                 if md and md.strip(): pages["page:"+digest[:12]+":"+str(n)]=safe_text(md)
+            if include_original:
+                # A reviewed page can still misread a title. Keep the original
+                # OCR/native page as alternate evidence for heading-bound recovery.
+                try:
+                    for n,md in archive.execute("select n,original_md from page_revisions where digest=? order by n",(digest,)):
+                        if md and md.strip():
+                            pages["page:"+digest[:12]+":"+str(n)+":original"]=safe_text(md)
+                except sqlite3.OperationalError:
+                    pass
     posts={k:v for k,v in sources.items() if k.startswith("post:")}
     # Avoid clipping a single page halfway; prioritize full pages over extracts.
     full=dict(posts)
@@ -283,7 +292,7 @@ def apply(group, root, context=None):
 def local_profile(group, root, archive=None, ledger=None, posters=None):
     if ledger is None: ledger=read_json(root/'guidebooks/sources.json')
     if posters is None: posters=read_json(root/'vision/posters.json')
-    sources=load_sources(group,root,archive,ledger,posters)
+    sources=load_sources(group,root,archive,ledger,posters,include_original=True)
     p={"name":None,"location":None,"theme":None,"summary":[],"requirements":[],"documents":[],"costs":[],"programs":[],"schedule":[],"eligibility":[],"divisions":[],"origin":"local"}
     def f(text,ref,quote=None):
         q=quote or text
@@ -299,7 +308,7 @@ def local_profile(group, root, archive=None, ledger=None, posters=None):
     div_pat=re.compile(r"(?i)^(sekretaris|bendahara|ddd|pdd|ddv|sponfunds|sponsorship|medis|humas(?: dan publikasi)?|logistik|perlengkapan|konsumsi|kesehatan|psdm|dokumentasi(?: dan desain)?)(?:\s|$)")
     for ref,raw in sources.items():
         if not ref.startswith(("page:","post:")):continue
-        text=sections(raw).strip()
+        text=re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "",sections(raw)).strip()
         lines=[clean(l) for l in text.splitlines() if clean(l)]
         if not lines:continue
         head=lines[0]
@@ -329,7 +338,8 @@ def local_profile(group, root, archive=None, ledger=None, posters=None):
             if dm or rm:
                 duties=numbered(text[dm.end():rm.start() if rm and rm.start()>dm.end() else None],ref) if dm else []
                 requirements=numbered(text[rm.end():],ref) if rm else []
-                if duties or requirements:p["divisions"].append({"name":f(role,ref,head),"duties":duties,"requirements":requirements})
+                if (duties or requirements) and not any(normalized(d["name"]["text"])==normalized(role) for d in p["divisions"]):
+                    p["divisions"].append({"name":f(role,ref,head),"duties":duties,"requirements":requirements})
         # Registration date parser consumes exact source section, never guesses a date from a title.
         if re.search(r"(?i)^(?:timeline|jadwal(?: rekrutmen| pendaftaran)?|rangkaian seleksi)$",head):
             p["schedule"].append(f("Jadwal rekrutmen",ref,text))

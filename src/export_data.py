@@ -524,7 +524,7 @@ def _line_kind(line):
         return "interview", False
     if re.search(
         r"\b(?:pengumuman\s+hasil|hasil\s+seleksi|pengumuman\s+seleksi|"
-        r"pengumuman\s+kelulusan|hasil\s+akhir|pengumuman)\b",
+        r"pengumuman\s+kelulusan|hasil\s+akhir|pengumuman|lolos\s+(?:berkas|final|seleksi))\b",
         line,
         re.I,
     ):
@@ -648,6 +648,31 @@ def _expr_events(kind, revised, expr, source):
     ]
 
 
+# OCR and AI sometimes flatten a whole timeline into one line. Split only
+# when each explicit label has its own following date; never apply the first
+# detected event kind to all dates in the line.
+_INLINE_SCHEDULE_LABEL = re.compile(
+    r"\b(?:pengumuman(?:\s+(?:lolos|hasil|seleksi|kelulusan))?(?:\s+(?:berkas|final|seleksi))?|"
+    r"lolos\s+(?:berkas|final|seleksi)|wawancara|interview|"
+    r"seleksi\s+(?:berkas|administrasi)|pendaftaran|registrasi|registration|"
+    r"pembekalan|briefing|penerjunan|pemberangkatan)\b", re.I
+)
+
+def _split_schedule_line(line):
+    labels=list(_INLINE_SCHEDULE_LABEL.finditer(line))
+    if len(labels)<2 or len(_date_exprs(line))<2:
+        return [line]
+    # Ignore nested/redundant label matches without their own date. Keep
+    # pieces if they cover every date and at least two distinct kinds.
+    parts=[]
+    for i,label in enumerate(labels):
+        part=line[label.start():labels[i+1].start() if i+1<len(labels) else len(line)].strip()
+        if _date_exprs(part):
+            parts.append(part)
+    if len(parts)>=2 and len({_line_kind(p)[0] for p in parts})>=2 and sum(len(_date_exprs(p)) for p in parts)==len(_date_exprs(line)):
+        return parts
+    return [line]
+
 def _parse_source_events(text, source):
     if not isinstance(text, str):
         return []
@@ -662,7 +687,7 @@ def _parse_source_events(text, source):
         for part in cleaned.split(";"):
             part = part.strip()
             if part:
-                lines.append(part)
+                lines.extend(_split_schedule_line(part))
     events = []
     pending_kind, pending_revised = None, False
     for idx, line in enumerate(lines):

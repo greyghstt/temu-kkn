@@ -41,6 +41,21 @@ class SemanticTest(unittest.TestCase):
         self.assertEqual(r['deadline'].isoformat(),'2026-12-31')
         self.assertEqual(_event_time_html({'at':None}),'')
         self.assertNotIn('Jam belum',_deadline_phrase('2026-12-30',None,{}))
+    def test_flattened_poster_timeline(self):
+        now=datetime(2026,12,30,12,tzinfo=WIB)
+        text="Pendaftaran 26-30 Desember 2026 Pengumuman Lolos Berkas 2 Januari 2027 Wawancara 3-5 Januari 2027 Pengumuman Lolos Final 6 Januari 2027"
+        result=parse_schedule(text,now,now,"recruitment")
+        self.assertEqual(result["deadline"].isoformat(),"2026-12-30")
+        self.assertEqual({(e["date"],e["endDate"]) for e in result["events"] if e["kind"]=="interview"},{("2027-01-03","2027-01-05")})
+        self.assertEqual({e["date"] for e in result["events"] if e["kind"]=="results"},{"2027-01-02","2027-01-06"})
+    def test_original_heading_recovery(self):
+        from unittest.mock import patch
+        root=Path(".")
+        with patch("semantic.load_sources",return_value={"page:x:9":"# 10 DD\n\n## TUPOKSI\n1. Dokumentasi foto dan video","page:x:9:original":"D DD\nT UPOKSI\n1. Dokumentasi foto dan video\nK RITERIA\n1. Memiliki portofolio desain"}):
+            p=local_profile([],root,ledger={},posters={})
+        self.assertEqual([d["name"]["text"] for d in p["divisions"]],["DDD"])
+        self.assertEqual(len(p["divisions"][0]["duties"]),1)
+        self.assertEqual(len(p["divisions"][0]["requirements"]),1)
     def test_divisions(self):
         d={'name':{'text':'Medis'},'duties':[{'text':'Menyiapkan P3K'}],'requirements':[{'text':'Menguasai pertolongan pertama'}]}
         s=_divisi_section({'semanticProfile':{'divisions':[d]}},{'Divisi':[{'text':'RAW ORPHAN'}]})

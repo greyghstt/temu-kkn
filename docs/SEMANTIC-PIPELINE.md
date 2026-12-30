@@ -28,3 +28,7 @@ Unit tests: nama palsu, quote binding, tanggal relatif yang memiliki konteks, ex
 ## Batasan
 
 Ekstraksi bukan jaminan kebenaran seluruh isi sumber, model dapat menghilangkan rincian. Data yang tidak tersedia tidak ditebak. Pengumuman yang baru atau berubah memerlukan peninjauan ulang. Tautan privat memerlukan izin pemilik. Perbandingan model dilakukan dengan input yang sama; respons panjang Luna pernah tidak valid JSON, sehingga schema compact digunakan untuk profil dan schema ringkas untuk identitas, dengan DeepSeek High sebagai retry. DeepSeek High berhasil membaca gambar uji dan halaman panduan nyata. Kecepatan provider dapat berubah.
+
+### Regresi produksi 30 Desember
+
+Satu poster dapat terbaca sebagai satu baris berisi beberapa label dan tanggal. Parser sekarang memisahkan pasangan label–tanggal hanya jika seluruh tanggal terhitung dan jenis tahap berbeda. Uji regresi menggunakan jadwal Krida (pendaftaran 26–30 Desember, lolos berkas 2 Januari, wawancara 3–5 Januari, lolos final 6 Januari). Vision juga dapat keliru membaca judul singkat: halaman DDD Krida terbaca "10 DD" setelah review. Fallback bagian divisi menggunakan teks asli yang tersimpan dalam revisi sebagai bukti alternatif, bukan menerka nama divisi dari tugas. Rekaman model tetap dipertahankan. Dua regresi ditambahkan ke unit test.
