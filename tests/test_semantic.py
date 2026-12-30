@@ -2,7 +2,7 @@ import sys,unittest,tempfile,json
 from pathlib import Path
 from datetime import datetime
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from semantic import name_ok,validate,local_profile,save_record,cached,fingerprint,SCHEMA,DATABASE,merge_groups
+from semantic import name_ok,validate,local_profile,save_record,cached,fingerprint,SCHEMA,DATABASE,merge_groups,bind_inputs,load_sources,verified_previous,recruitment_schedule_fact,text_route
 from export_data import parse_schedule,WIB,geo
 from profile import _deadline_phrase,_event_time_html,_divisi_section
 class SemanticTest(unittest.TestCase):
@@ -25,6 +25,57 @@ class SemanticTest(unittest.TestCase):
             self.assertEqual((root/DATABASE).stat().st_mode & 0o077,0)
             group[0]["body"]="different"
             self.assertIsNone(cached(group,root))
+    def test_actual_page_revision_invalidates_cache_and_poster_without_snippets(self):
+        import sqlite3
+        from pathlib import Path
+        d="a"*64
+        group=[{"id":"1234567890","body":"Tim KKN","_posterDigest":d}]
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE pages(digest,n,md,model)")
+            db.execute("INSERT INTO pages values(?,?,?,?)",(d,1,"Pendaftaran 5 Januari 2027","OCR"))
+            bind_inputs(group,db,{})
+            first=fingerprint(group)
+            self.assertIn("Pendaftaran 5 Januari 2027",load_sources(group,Path("."),db,{},{}).values())
+            bind_inputs(group,db,{})
+            self.assertEqual(fingerprint(group),first)
+            db.execute("UPDATE pages SET md='Pendaftaran 6 Januari 2027'")
+            bind_inputs(group,db,{})
+            self.assertNotEqual(fingerprint(group),first)
+    def test_provisional_cache_drops_removed_evidence(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            group=[dict(id="1234567890",body="Tim KKN Teladan. Pendaftaran 1 Januari 2027")]
+            fact=dict(text="Tim Teladan",ref="post:1234567890",quote="Tim KKN Teladan")
+            schedule=dict(text="Pendaftaran 1 Januari 2027",ref="post:1234567890",quote="Pendaftaran 1 Januari 2027")
+            save_record(root,group[0]["id"],dict(schema=SCHEMA,fingerprint=fingerprint(group),model="test",time=1,profile=dict(name=fact,schedule=[schedule])))
+            group[0]["body"]="Tim KKN Teladan. Pendaftaran 5 Januari 2027"
+            old=verified_previous(group,root,(None,{},{}))
+            self.assertFalse(old)  # name is not contiguous and prior date removed
+    def test_composition_not_required(self):
+        source="Anggota tim terdiri dari Klaster Agro."
+        p=validate({"eligibility":[dict(scope="cluster",target="Agro",rule="required",text="Agro wajib",ref="post:x",quote=source)]},{"post:x":source})
+        self.assertEqual(p["eligibility"][0]["rule"],"mentioned")
+    def test_institutional_deadline_not_student_registration(self):
+        self.assertFalse(recruitment_schedule_fact({"text":"Deadline administrasi Mekanisme Usulan Tema dan Lokasi DPkM: 9 Januari 2027","quote":"deadline 9 Januari 2027"}))
+        self.assertFalse(recruitment_schedule_fact({"text":"Pendaftaran 9 Januari 2027","quote":"deadline 9 Januari 2027"}))
+        self.assertTrue(recruitment_schedule_fact({"text":"Pendaftaran 26 Desember 2026 - 1 Januari 2027","quote":"Pendaftaran 26 Desember 2026 - 1 Januari 2027"}))
+    def test_balance_routes_and_fallback(self):
+        self.assertEqual(text_route("routerplus",1000),"routerplus")
+        self.assertEqual(text_route("routerplus",20000),"vansrouter")
+        self.assertEqual(text_route("routerplus",20000,"vansrouter:rate_limit"),"routerplus")
+        self.assertEqual(text_route("routerplus",1000,"routerplus:timeout"),"vansrouter")
+    def test_stale_snippet_cannot_override_current_archive(self):
+        import sqlite3
+        d="b"*64
+        g=[dict(id="1234567890",body="Tim KKN",_posterDigest=d,posterFacts=[{"text":"Pendaftaran 1 Januari 2027"}])]
+        with sqlite3.connect(":memory:") as c:
+            c.execute("create table pages(digest,n,md,model)")
+            c.execute("insert into pages values(?,?,?,?)",(d,1,"Pendaftaran 5 Januari 2027","OCR"))
+            values=load_sources(g,Path("."),c,{},{}).values()
+            self.assertNotIn("Pendaftaran 1 Januari 2027",values)
+            self.assertIn("Pendaftaran 5 Januari 2027",values)
+    def test_invalid_shape(self):
+        self.assertFalse(validate({"divisions":42,"eligibility":"garbage"}, {})["divisions"])
     def test_canonical_record_preserves_initial_identity_and_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

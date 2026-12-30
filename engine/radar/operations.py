@@ -52,7 +52,7 @@ def report(a,r,registry=None):
        "Link yang tercantum di sumber (belum diverifikasi): "+(", ".join(a["links"]) or "—"),
        "Sumber: "+str(r["source_url"])+" | ID: "+str(r["external_id"])]
     lines.extend(kkn_context.report_context(registry,a,r))
-    if a.get("poster_notes"):lines.append("Poster (transkripsi AI, perlu verifikasi): "+"; ".join(a["poster_notes"])[:600])
+    if a.get("poster_notes"):lines.append("Poster (hasil pembacaan teks, perlu verifikasi): "+"; ".join(a["poster_notes"])[:600])
     if a.get("qr_links"):lines.append("QR dari poster (belum diverifikasi): "+", ".join(a["qr_links"])[:500])
     if a.get("poster_unavailable"):lines.append("Media belum lengkap / belum dapat diverifikasi.")
     if a.get("match_range"):lines.append("Rentang kecocokan indikatif: "+str(a["match_range"][0])+"–"+str(a["match_range"][1])+"% (bukan probabilitas diterima)")
@@ -68,7 +68,7 @@ def analyze(c,cfg,limit=30,use_hermes=False,as_of=None,notify=False,model=None,d
     def claim(kind):
         with c:c.execute('INSERT INTO model_attempts(called_at,kind) VALUES(?,?)',(now(),kind))
     # Serialize via CLI flock, recheck state transactionally before writing.
-    rows=c.execute("""SELECT q.*,r.body,r.withdrawn,r.provenance,r.source_url,r.media_json,p.current_hash
+    rows=c.execute("""SELECT q.*,r.body,r.withdrawn,r.provenance,r.source_url,r.media_json,r.published_at,p.current_hash
       FROM analysis_queue q JOIN revisions r USING(source_key,external_id,revision_hash)
       JOIN posts p USING(source_key,external_id) LEFT JOIN worker_errors e ON e.queue_id=q.id
       WHERE q.state IN ('pending','retry') AND (e.retry_at IS NULL OR e.retry_at<=?) ORDER BY q.id LIMIT ?""",(now(),limit)).fetchall()
@@ -78,7 +78,15 @@ def analyze(c,cfg,limit=30,use_hermes=False,as_of=None,notify=False,model=None,d
                 with c:c.execute("UPDATE analysis_queue SET state='superseded' WHERE id=?",(r["id"],))
                 continue
             if use_hermes:claim('text')
-            a=classify(r["body"],r["withdrawn"],cfg,as_of,model or (opencode_model if use_hermes else None))
+            try:
+                a=classify(r["body"],r["withdrawn"],cfg,as_of,model or (opencode_model if use_hermes else None),published_at=r["published_at"])
+            except (RuntimeError,ValueError):
+                if not use_hermes or model is not None:raise
+                # Capture known source facts even if both providers fail.
+                # The team profile worker enriches the same revision later.
+                a=classify(r["body"],r["withdrawn"],cfg,as_of,published_at=r["published_at"])
+                a["mode"]="rules-provider-deferred"
+
             a.update(poster_notes=[],qr_links=[],poster_unavailable=False)
             for m in json.loads(r['media_json'])[:2]:
                 try:

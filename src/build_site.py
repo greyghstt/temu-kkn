@@ -482,16 +482,17 @@ if __name__ == "__main__":
     raw_status = {}
     for i in data["items"]:
         groups[i["latestId"]].append(i)
-    from semantic import apply as apply_semantic, source_context, merge_groups, cached as cached_semantic
+    from semantic import apply as apply_semantic, source_context, merge_groups, cached as cached_semantic, bind_inputs, verified_previous
     sem_root = Path(args.db).resolve().parent
     sem_context = source_context(sem_root)
+    bind_inputs(data["items"],sem_context[0],sem_context[1])
     for group in groups.values():
         group.sort(key=lambda x: x["publishedAt"] or "", reverse=True)
         apply_semantic(group, sem_root, sem_context)
     pre_sizes={uid:len(g) for uid,g in groups.items()}
     groups = merge_groups(groups)
     for uid,group in groups.items():
-        if len(group)>pre_sizes.get(uid,0) and cached_semantic(group,sem_root,canonical=True) is not None:
+        if len(group)>pre_sizes.get(uid,0) and (cached_semantic(group,sem_root,canonical=True) is not None or verified_previous(group,sem_root,sem_context,canonical=True) is not None):
             apply_semantic(group,sem_root,sem_context,canonical=True)
         for i in group:
             prepare(i)
@@ -542,9 +543,17 @@ if __name__ == "__main__":
             src = out / "oprec" / (canonical["id"] + ".ics")
             if src.is_file():
                 shutil.copyfile(src, out / "oprec" / (i["id"] + ".ics"))
+    canonical_ids = {i["id"] for i in items}
+    cohort_items = [i for i in data["items"] if i["year"] == 2027]
+    if any(i["latestId"] not in canonical_ids for i in cohort_items):
+        raise ValueError("Cohort alias points to missing canonical item")
     aliases = {
-        i["id"]: i["latestId"] for i in data["items"] if i["latestId"] != i["id"]
+        i["id"]: i["latestId"]
+        for i in cohort_items
+        if i["latestId"] != i["id"]
     }
+    if any(target not in canonical_ids for target in aliases.values()):
+        raise ValueError("Alias target missing from cohort")
     # Public index is an allowlist, not a dump of the extraction schema.
     fields = {
         "id", "latestId", "title", "location", "province", "region", "roles",
@@ -615,6 +624,7 @@ if __name__ == "__main__":
         quality=dict(
             fullProfiles=sum(i.get("semanticStatus")=="model" for i in items),
             identityOnly=sum(i.get("semanticStatus")=="identity" for i in items),
+            provisionalProfiles=sum(i.get("semanticStatus")=="provisional" for i in items),
             localFallback=sum(i.get("semanticStatus","local")=="local" for i in items),
             unnamed=sum(i["title"].startswith("KKN · ") or i["title"]=="Nama tim belum diketahui" for i in items),
             deadlineUnknown=sum(i.get("status")=="unknown" for i in items),

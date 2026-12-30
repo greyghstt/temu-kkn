@@ -62,7 +62,7 @@ def verify_quotes(record, pages):
         return False
 
 
-def audit(check_hash=False):
+def audit(check_hash=False, *, legacy_strict=True):
     pdf, images = sources()
     ledger = g.read(g.CACHE / "sources.json")
     evidence = g.read(D / "evidence.json")
@@ -72,6 +72,7 @@ def audit(check_hash=False):
     review = Counter()
     counts = Counter()
     issues = Counter()
+    legacy_backlog = Counter()
     if expected != set(pdf):
         issues["unindexed_sources"] = len(expected ^ set(pdf))
     for u in urls:
@@ -113,6 +114,8 @@ def audit(check_hash=False):
                 else evidence.get(key, {})
             )
             lc = rec.get("local_coverage")
+            if lc is None and not legacy_strict:
+                issues[kind+"_local_pending"] += 1
             if lc is not None:
                 pm = {n:t for n,t,_ in rows}
                 checked = sum(m != "review/unreadable" and bool(t.strip()) and t.strip() != "[tidak terbaca]" for _,t,m in rows)
@@ -133,12 +136,12 @@ def audit(check_hash=False):
                 or rec.get("engine", rec.get("model")) != MODEL
                 or (kind == "pdf" and rec.get("method") != "vision")
             ):
-                issues[kind + "_analysis_pending"] += 1
+                (issues if legacy_strict else legacy_backlog)[kind + "_analysis_pending"] += 1
             elif (
                 isinstance(rec.get("coverage"), dict)
                 and rec["coverage"].get("status") != "complete"
             ):
-                issues[kind+"_coverage_pending"] += 1
+                (issues if legacy_strict else legacy_backlog)[kind+"_coverage_pending"] += 1
                 counts[kind+"_partial"] += 1
             elif (
                 isinstance(rec.get("coverage"), dict)
@@ -160,12 +163,15 @@ def audit(check_hash=False):
         counts=dict(counts),
         review=dict(review),
         issues=dict(issues),
+        legacy_backlog=dict(legacy_backlog),
     )
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--hash", action="store_true")
-    result = audit(ap.parse_args().hash)
+    ap.add_argument("--legacy-strict",action="store_true",help="Require retired per-chunk AI extraction, for historical audit only")
+    args=ap.parse_args()
+    result = audit(args.hash,legacy_strict=args.legacy_strict)
     print(json.dumps(result, sort_keys=True))
     raise SystemExit(bool(result["issues"]))

@@ -81,7 +81,7 @@ def _redact(text, secrets):
     return re.sub(r"(?i)((?:api[_-]?key|token|secret|authorization)\s*[\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+", r"\1[redacted]", text)
 
 
-def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), probe_vision=False, provider_id="routerplus"):
+def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), provider_id="routerplus"):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string")
     if effort not in (None, "low", "medium", "high", "max"): raise ValueError("invalid effort")
@@ -93,8 +93,7 @@ def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), probe_visio
         model = (provider.get("models") or {}).get(model_id) or {}
         cap = model.get("capabilities") or {}
         if "image" not in cap.get("input", []):
-            if not probe_vision: raise RuntimeError("Configured RouterPlus model is text-only")
-            cap["input"] = [*cap.get("input", []), "image"]
+            raise RuntimeError(f"Configured {provider_id} model is text-only")
         if len(images)>4: raise ValueError("too many images")
     secrets = set(); _secrets(provider, secrets)
     try: payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True)

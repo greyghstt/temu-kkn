@@ -25,10 +25,35 @@ def name_ok(s):
     from export_data import clean_name
     return bool(s and not BAD.search(s.strip()) and clean_name(s))
 
-def fingerprint(group):
-    # Input keyed to exact body + evidence coverage, not time-dependent status.
+def fingerprint(group, legacy=False):
+    # Cache includes the actual page versions, prompt contract and source set.
     payload = [{"id":i["id"],"body":i.get("body"),"guide":i.get("guideFacts"),"poster":i.get("posterFacts"),"guideUrl":i.get("guideUrl")} for i in group]
+    if not legacy:
+        for record,item in zip(payload,group):
+            if "_semanticInput" in item:record["sources"]=item["_semanticInput"]
     return hashlib.sha256(json.dumps([SCHEMA,payload],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+def source_digests(item,ledger):
+    from export_data import _ledger_files
+    files=_ledger_files(ledger.get(item.get("guideUrl"),{}))
+    used=set()
+    if len(files)==1 and re.fullmatch(r"[a-f0-9]{64}\.pdf",files[0]):
+        used.add(files[0][:-4])
+    digest=item.get("_posterDigest")
+    if isinstance(digest,str) and re.fullmatch(r"[a-f0-9]{64}",digest):used.add(digest)
+    return used
+
+def bind_inputs(items,archive,ledger):
+    """Hash each relevant page once per export; no re-analysis for unchanged sources."""
+    used=set().union(*(source_digests(i,ledger) for i in items))
+    pages={}
+    if archive:
+        for digest,n,md,model in archive.execute("select digest,n,md,model from pages order by digest,n"):
+            if digest in used:
+                pages.setdefault(digest,[]).append((n,hashlib.sha256(md.encode()).hexdigest(),model))
+    policy=hashlib.sha256((INSTRUCTION+COMPACT_INSTRUCTION+"source-binding-v4").encode()).hexdigest()
+    for i in items:
+        i["_semanticInput"]=[policy,[(d,pages.get(d,[])) for d in sorted(source_digests(i,ledger))]]
 
 def read_json(path):
     try: return json.loads(path.read_text())
@@ -38,28 +63,27 @@ def load_sources(group, root, archive, ledger, posters, include_original=False):
     from export_data import _ledger_files
     sources={}
     used=set()
+    evidence_binding={}
     for item in group:
         sources["post:"+item["id"]]=safe_text(item.get("body"))
-        files = _ledger_files(ledger.get(item.get("guideUrl"),{}))
-        # A folder with multiple variants is ambiguous; only common validated facts.
-        if len(files)==1 and re.fullmatch(r"[a-f0-9]{64}\.pdf",files[0]):
-            used.add(files[0][:-4])
-        ref=posters.get(item["id"],{})
-        meta=ref.get("meta") or {}
-        digest=meta.get("sha256")
-        # Poster reference is accepted only when already bound to the current post.
-        if item.get("posterFacts") and isinstance(digest,str) and re.fullmatch(r"[a-f0-9]{64}",digest):
-            used.add(digest)
+        used.update(source_digests(item,ledger))
+        files=_ledger_files(ledger.get(item.get("guideUrl"),{}))
+        guide_digest=files[0][:-4] if len(files)==1 and re.fullmatch(r"[a-f0-9]{64}\.pdf",files[0]) else None
         for key,label in (("guideFacts","guide"),("posterFacts","poster")):
             for n,f in enumerate(item.get(key) or []):
                 if f.get("text"):
-                    sources[f"{label}:{item['id']}:{n}"]=safe_text(f["text"])
+                    ref=f"{label}:{item['id']}:{n}"
+                    sources[ref]=safe_text(f["text"])
+                    evidence_binding[ref]=guide_digest if label=="guide" else item.get("_posterDigest")
     # Full page context first; evidence snippets only when missing page text or needed as corroboration.
     pages={}
+    available=set()
     for digest in sorted(used):
         if archive:
             for n,md in archive.execute("select n,md from pages where digest=? order by n",(digest,)):
-                if md and md.strip(): pages["page:"+digest[:12]+":"+str(n)]=safe_text(md)
+                if md and md.strip() and md.strip()!="[tidak terbaca]":
+                    pages["page:"+digest[:12]+":"+str(n)]=safe_text(md)
+                    available.add(digest)
             if include_original:
                 # A reviewed page can still misread a title. Keep the original
                 # OCR/native page as alternate evidence for heading-bound recovery.
@@ -78,11 +102,23 @@ def load_sources(group, root, archive, ledger, posters, include_original=False):
     else:
         # Preserve validated extracts absent from the page archive (e.g. variants).
         page_norm=normalized(" ".join(pages.values()))
-        full.update({k:v for k,v in sources.items() if k not in full and normalized(v) not in page_norm})
+        full.update({k:v for k,v in sources.items() if k not in full and evidence_binding.get(k) not in available and normalized(v) not in page_norm})
     return {k:v for k,v in full.items() if v}
+
+def recruitment_schedule_fact(f):
+    """A quote about an institutional deadline is not a student registration event."""
+    text=str(f.get("text") or "")
+    quote=str(f.get("quote") or "")
+    if re.search(r"(?i)\b(?:usulan tema|pengusulan tema|pengajuan (?:tema|lokasi|proposal)|mekanisme usulan|heregistrasi|uang kuliah|ukt)\b",text+" "+quote):
+        return False
+    # Bare 'deadline' and dates without an explicit event label are ambiguous.
+    # Model prose must not turn a generic deadline into a registration event.
+    return bool(re.search(r"(?i)\b(?:pendaftaran|registrasi|registration|oprec|rekrutmen|recruitment|perpanjangan|diperpanjang|extend(?:ed)?|wawancara|interview|seleksi berkas|pengumuman(?: hasil| akhir| final)?)\b",quote))
+
 
 def validate(profile, sources):
     from export_data import CONTACT, URL
+    if not isinstance(profile,dict):profile={}
     def fact(f, limit=360, min_quote=8):
         if not isinstance(f,dict): return None
         text,ref,quote=(f.get(k) for k in ("text","ref","quote"))
@@ -102,12 +138,13 @@ def validate(profile, sources):
                 seen.add(normalized(y["text"]));out.append(y)
         return out
     out={k:fs(k,n) for k,n in (("summary",4),("requirements",10),("documents",8),("costs",5),("programs",6),("schedule",12))}
+    out["schedule"]=[f for f in out["schedule"] if recruitment_schedule_fact(f)]
     for k,limit in (("name",70),("location",160),("theme",320)):
         out[k]=fact(profile.get(k),limit)
     if out["name"] and (not name_ok(out["name"]["text"]) or normalized(out["name"]["text"]) not in normalized(out["name"]["quote"])):
         out["name"]=None
     out["eligibility"]=[]
-    for x in profile.get("eligibility") or []:
+    for x in profile.get("eligibility",[]) if isinstance(profile.get("eligibility"),list) else []:
         f=fact(x)
         if not f or x.get("scope") not in {"program","faculty","cluster"} or x.get("rule") not in {"required","preferred","excluded","all","mentioned"}:continue
         target=x.get("target")
@@ -119,10 +156,18 @@ def validate(profile, sources):
             if not entry or not any(normalized(n) in normalized(f["quote"]) for n in [entry["name"],*entry.get("aliases",[])]) :continue
             target=entry["name"]
         elif target and normalized(target) not in normalized(f["quote"]):continue
-        out["eligibility"].append(dict(f,scope=x["scope"],target=target,rule=x["rule"]))
+        # Exact target alone does not prove a mandatory restriction.
+        quote=f["quote"]
+        rule=x["rule"]
+        if rule=="required" and not re.search(r"(?i)\b(?:wajib|khusus|hanya|terbatas|harus|syarat mutlak)\b",quote):rule="mentioned"
+        if rule=="excluded" and not re.search(r"(?i)\b(?:kecuali|tidak menerima|tidak diperbolehkan|tidak terbuka|dikecualikan)\b",quote):continue
+        if rule=="all" and not re.search(r"(?i)\b(?:semua|seluruh|lintas|all majors)\b",quote):continue
+        # Scope of an all-programs claim must be explicit, not a cluster-specific statement.
+        if rule=="all" and (x["scope"]!="program" or target is not None):continue
+        out["eligibility"].append(dict(f,scope=x["scope"],target=target,rule=rule))
     out["divisions"]=[]
     seen=set()
-    for d in (profile.get("divisions") or [])[:12]:
+    for d in (profile.get("divisions",[]) if isinstance(profile.get("divisions"),list) else [])[:12]:
         if not isinstance(d,dict): continue
         n=fact(d.get("name"),100,3)
         if not n or normalized(n["text"]) in seen:continue
@@ -138,6 +183,14 @@ def retry_provider(primary, reason=None):
     if previous=="routerplus":return "vansrouter"
     # Legacy records lack provider metadata; first retry uses the alternate.
     return "routerplus" if primary=="vansrouter" else "vansrouter"
+
+def text_route(primary, chars, reason=None):
+    """Heavy team profiles prefer the measured faster Luna route.
+    Retry always alternates the actual failing route, not the default.
+    """
+    if reason:return retry_provider(primary,reason)
+    return "vansrouter" if primary=="routerplus" and chars>=10000 else primary
+
 
 def open_store(root):
     path=root/DATABASE
@@ -179,12 +232,39 @@ def cached(group, root, identity=False,canonical=False):
         return p["profile"]
     return None
 
-def apply(group, root, context=None, canonical=False):
+def verified_previous(group,root,context,identity=False,canonical=False):
+    """Use prior fields provisionally only while their exact quotes still exist.
+
+    Never count an old profile as current. A changed document/source hash
+    schedules fresh analysis even when individual old claims remain valid.
+    """
+    path=root/DATABASE
+    if not path.is_file():return None
+    uid=("canonical:" if canonical else "")+group[0]["id"]
+    table="identities" if identity else "profiles"
+    try:
+        with sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=10) as db:
+            row=db.execute(f"SELECT profile_json FROM {table} WHERE team_id=? AND schema=?",(uid,SCHEMA)).fetchone()
+        if row:
+            p=validate(json.loads(row[0]),load_sources(group,root,*context))
+            return p if any(p.values()) else None
+    except (ValueError,sqlite3.Error):pass
+    return None
+
+
+def apply(group, root, context=None, canonical=False, *, identity_context=None):
     from export_data import geo, REGION, literal, clean_name, CATALOG
     latest=group[0]
     p=cached(group,root,canonical=canonical)
     ai_ready=p is not None
     ident=cached(group,root,identity=True)
+    provisional=False
+    if context is not None or identity_context is not None:
+        ctx=context or identity_context
+        if p is None:
+            p=verified_previous(group,root,ctx,canonical=canonical)
+            provisional=p is not None
+        if ident is None:ident=verified_previous(group,root,ctx,identity=True)
     if context is not None:
         local=local_profile(group,root,*context)
         if p is None:
@@ -243,6 +323,7 @@ def apply(group, root, context=None, canonical=False):
         from datetime import datetime
         facts=[]
         for f in p["schedule"]:
+            if not recruitment_schedule_fact(f):continue
             # Prior announcements cannot silently supersede the latest round.
             if f["ref"].startswith("post:") and f["ref"] != "post:"+latest["id"]:continue
             facts.append({"topic":"Jadwal","text":f["quote"],"source":"announcement" if f["ref"].startswith("post:") else "guide"})
@@ -279,7 +360,7 @@ def apply(group, root, context=None, canonical=False):
             prov=geo(loc) or i.get("province")
             if prov:i["province"]=prov;i["region"]=REGION.get(prov)
         i["semanticProfile"]=p
-        i["semanticStatus"]="model" if ai_ready else ("identity" if ident else "local")
+        i["semanticStatus"]="model" if ai_ready else ("provisional" if provisional else ("identity" if ident else "local"))
         if p:
             if p.get("divisions"):
                 from export_data import ROLES

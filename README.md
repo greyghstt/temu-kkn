@@ -35,3 +35,5 @@ Jalankan `./smoke.sh` untuk unit test dan build sintetis. Untuk uji browser, sed
 ### Konsolidasi identitas dan profil
 
 Pengumuman dan dokumen diarsipkan sebagai sumber, lalu dianalisis menjadi profil terstruktur sebelum web dibuat. Lihat [alur konsolidasi](docs/SEMANTIC-PIPELINE.md), termasuk validasi sumber, jadwal perpanjangan, penyimpanan privat, review vision, dan retry model.
+
+Pipeline data: [docs/PIPELINE.md](docs/PIPELINE.md).

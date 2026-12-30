@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Incremental private team-level AI consolidation; no model calls in the web build."""
-import argparse, concurrent.futures, fcntl, json, os, sqlite3, sys, tempfile, time
+import argparse, concurrent.futures, fcntl, json, os, sqlite3, sys, tempfile, time, threading
 from collections import defaultdict
 from pathlib import Path
 PROJECT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PROJECT/'src'))
 sys.path.insert(0,str(PROJECT/'engine' if (PROJECT/'engine/radar').is_dir() else Path.home()/'projects/grey-kkn-radar'))
 from export_data import export
-from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider
+from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider,bind_inputs,text_route
 from radar.opencode_bridge import ask
 
 def export_with_retry(db_path):
@@ -58,6 +58,11 @@ def main():
         if args.export_cache:
             fd=os.open(args.export_cache,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
             with os.fdopen(fd,'w') as f:json.dump(data,f,ensure_ascii=False)
+    archive_path=root/'vision/archive.sqlite'
+    archive=sqlite3.connect(archive_path.as_uri()+'?mode=ro',uri=True) if archive_path.is_file() else None
+    ledger=read_json(root/'guidebooks/sources.json')
+    posters=read_json(root/'vision/posters.json')
+    bind_inputs(data['items'],archive,ledger)
     groups=defaultdict(list)
     for i in data['items']:groups[i['latestId']].append(i)
     for g in groups.values():g.sort(key=lambda i:i.get('publishedAt') or '',reverse=True)
@@ -66,17 +71,13 @@ def main():
     pre_sizes={uid:len(g) for uid,g in groups.items()}
     canonical_ids=set()
     if not args.identity_only:
-        for group in groups.values():apply_semantic(group,root)
+        for group in groups.values():apply_semantic(group,root,identity_context=(archive,ledger,posters))
         groups=merge_groups(groups)
         canonical_ids={uid for uid,g in groups.items() if len(g)>pre_sizes.get(uid,0)}
     def cache_key(uid):
         return ("identity:" if args.identity_only else "canonical:" if uid in canonical_ids else "")+uid
     def get_cached(uid,g):
         return cached(g,root,args.identity_only,canonical=uid in canonical_ids)
-    archive_path=root/'vision/archive.sqlite'
-    archive=sqlite3.connect(archive_path.as_uri()+'?mode=ro',uri=True) if archive_path.is_file() else None
-    ledger=read_json(root/'guidebooks/sources.json')
-    posters=read_json(root/'vision/posters.json')
     todo=[]
     routes={}
     for uid,g in groups.items():
@@ -85,7 +86,6 @@ def main():
         retry=retries.get(cache_key(uid))
         if args.retry_only and not (retry and retry[0]==fingerprint(g)):continue
         if retry and retry[0]==fingerprint(g) and retry[2]>time.time():continue
-        if not args.retry_only and not args.identity_only and args.provider=="vansrouter" and retry and retry[0]==fingerprint(g):continue
         sources=load_sources(g,root,archive,ledger,posters)
         if not sources:continue
         if args.identity_only:
@@ -96,10 +96,11 @@ def main():
                 if k.startswith("post:") or (k.startswith("page:") and (k.endswith((":1",":2",":3")) or any(w in v.casefold() for w in ("timeline","jadwal","pendaftaran","lokasi","extended")))):
                     reduced[k]=v[:4200]
             if reduced:sources=reduced
-        routes[uid]=retry_provider(args.provider,retry[3]) if args.fallback and retry and retry[0]==fingerprint(g) else args.provider
+        reason=retry[3] if retry and retry[0]==fingerprint(g) else None
+        routes[uid]=text_route(args.provider,sum(len(v) for v in sources.values()),reason) if args.fallback else args.provider
         todo.append((uid,g,sources))
     if archive:archive.close()
-    todo.sort(key=lambda t:(t[0]!='9e589327f0',t[1][0].get('status')!='open', -len(t[2]), t[0]))
+    todo.sort(key=lambda t:(t[1][0].get('status')!='open', not bool(retries.get(cache_key(t[0]))), -len(t[2]), t[0]))
     if args.limit:todo=todo[:args.limit]
     print(f'pending={len(todo)} groups={len(groups)}',flush=True)
     batches=[]
@@ -120,22 +121,36 @@ def main():
                 batches.append((provider,batch));batch=[];size=0
             batch.append(entry);size+=n
         if batch:batches.append((provider,batch))
+    order={uid:i for i,(uid,_,_) in enumerate(todo)}
+    batches.sort(key=lambda pair:min(order[uid] for uid,_,_ in pair[1]))
     def defer(uid,g,reason,provider):
         fp=fingerprint(g);uid=cache_key(uid);retry=retries.get(uid);n=(retry[1]+1 if retry and retry[0]==fp else 1)
         with open_store(root) as db:db.execute("INSERT OR REPLACE INTO retries VALUES(?,?,?,?,?)",(uid,fp,n,int(time.time()+max(900 if reason=="rate_limit" else 0,min(3600,60*2**min(n,6)))),provider+":"+reason))
+    blocked_providers=set()
+    blocked_lock=threading.Lock()
     def run(provider,batch):
+        with blocked_lock:blocked=provider in blocked_providers
+        if blocked:
+            # Existing cooldown: don't waste API requests. Persist alternate-route retry.
+            if args.output_cache is None:
+                for uid,g,_ in batch:defer(uid,g,"rate_limit",provider)
+            return 0,len(batch),"provider cooldown",provider
         payload=[{'id':uid,'published':{i['id']:i.get('publishedAt') for i in g},'sources':sources} for uid,g,sources in batch]
         try:
             prompt=INSTRUCTION if not args.identity_only else """Ekstrak identitas tim dan jadwal pendaftaran dari sumber. JSON ringkas tanpa Markdown: {"profiles":[{"id":"ID","name":{"text":"nama asli tim","ref":"ID sumber","quote":"kutipan persis yang menyebut nama"},"location":{"text":"lokasi sesuai sumber","ref":"ID sumber","quote":"kutipan persis"},"schedule":[{"text":"jadwal pendaftaran/extend","ref":"ID sumber","quote":"kutipan persis label dan tanggal"}]}]}. Gunakan null jika nama/lokasi tidak diketahui; schedule [] jika tidak ada. Bukan sapaan, nama prodi, judul persyaratan, atau slogan. Jangan mengarang. Jika ada perpanjangan dalam pesan lebih baru, gunakan itu. Maksimal 2 schedule per tim."""
-            compact=provider=="vansrouter" and not args.identity_only
+            compact=False
             if compact:prompt=COMPACT_INSTRUCTION
-            result=ask(prompt,payload,effort=args.effort,timeout=150 if args.identity_only else 360,provider_id=provider)
+            result=ask(prompt,payload,effort=args.effort,timeout=150 if args.identity_only else 240,provider_id=provider)
             profiles={p.get('id'):p for p in result.get('profiles',[]) if isinstance(p,dict)}
             count=0
             for uid,g,sources in batch:
                 if uid not in profiles:continue
                 p=validate(expand_compact(profiles[uid]) if compact else profiles[uid],sources)
+                substantive=any(p.get(k) for k in ("summary","theme","requirements","documents","costs","programs","schedule","eligibility","divisions"))
                 if not any(p.values()):continue
+                # Rich documents with only identity are not a complete profile.
+                if not args.identity_only and not substantive and sum(len(v) for v in sources.values())>1000:
+                    continue
                 record={'schema':SCHEMA,'fingerprint':fingerprint(g),'profile':p,'model':('routerplus/deepseek-flash-1214#'+args.effort if provider=='routerplus' else 'vansrouter/gpt-6-luna'),'time':int(time.time())}
                 if args.output_cache:
                     fd,tmp=tempfile.mkstemp(dir=cache,prefix='.profile-')
@@ -148,11 +163,13 @@ def main():
                     if get_cached(uid,g) is None:defer(uid,g,"invalid_or_missing",provider)
             return count,len(batch),None,provider
         except Exception as e:
+            msg=str(e).casefold()
+            reason="rate_limit" if any(x in msg for x in ("429","rate limit","quota","too many requests")) else "timeout" if "timed out" in msg else "invalid_json" if "json" in msg else type(e).__name__
+            if reason=="rate_limit":
+                with blocked_lock:blocked_providers.add(provider)
             if args.output_cache is None:
                 for uid,g,_ in batch:
-                    if get_cached(uid,g) is None:
-                        msg=str(e).casefold(); reason="rate_limit" if any(x in msg for x in ("429","rate limit","quota")) else "timeout" if "timed out" in msg else "invalid_json" if "json" in msg else type(e).__name__
-                        defer(uid,g,reason,provider)
+                    if get_cached(uid,g) is None:defer(uid,g,reason,provider)
             return 0,len(batch),type(e).__name__+': '+str(e)[:160],provider
     ok=failed=0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(args.workers,3))) as pool:

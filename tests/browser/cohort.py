@@ -22,7 +22,7 @@ assert sum(i["status"] == "open" for i in items) == meta["open"]
 assert len(provinces) == 38
 if "quality" in meta:
     q=meta["quality"]
-    assert sum(q[k] for k in ("fullProfiles","identityOnly","localFallback")) == len(items)
+    assert sum(q.get(k,0) for k in ("fullProfiles","identityOnly","provisionalProfiles","localFallback")) == len(items)
     assert q["deadlineUnknown"] == sum(i["status"]=="unknown" for i in items)
 for i in items:
     assert i["year"] == 2027 and counts[i["id"]] == i["repeatCount"]

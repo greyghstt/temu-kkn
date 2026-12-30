@@ -338,6 +338,21 @@ RANGE_CROSS = re.compile(
 )
 SINGLE_DATE = re.compile(rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}\s+(20\d\d)", re.I)
 NUMERIC_DATE = re.compile(r"(?<![\d/.-])(?:(20\d{2})-(\d{1,2})-(\d{1,2})|(\d{1,2})([/.-])(\d{1,2})\5(20\d{2}))(?![\d/.-])")
+WEB_LINK = re.compile(
+    r"(?:https?://[^\s<>\[\]\"']+|(?<![\w/])(?:bit\.ly|s\.id|forms\.gle|tinyurl\.com|linktr\.ee)/[^\s<>\[\]\"')]+)",
+    re.I,
+)
+MONTH_YEAR_WEB = re.compile(rf"\b{MONTH_PAT}\s+(20\d\d)\b", re.I)
+ACADEMIC_YEAR = re.compile(r"\b20\d{2}\s*/\s*20\d{2}\b")
+YEAR_TOKEN_WEB = re.compile(r"(?<!\d)(20\d{2})(?!\d)")
+PERIOD_WEB_WORD = re.compile(
+    r"\b(?:periode|period)\s*[-–—/:]?\s*(IV|III|II|I|[1-4])\b(?:\s*[-–—/:]?\s*(?:tahun\s*)?(20\d\d))?",
+    re.I,
+)
+PERIOD_WEB_SHORT = re.compile(
+    r"\bP\s*[-–—/:]?\s*(IV|III|II|I|[1-4])\b(?:\s*[-–—/:]?\s*(?:tahun\s*)?(20\d\d))?",
+    re.I,
+)
 TIME_RE = re.compile(r"\b([0-2]?\d)[.:]([0-5]\d)\s*(WIB|WITA|WIT)\b", re.I)
 EVENT_KINDS = {
     "registration_open",
@@ -521,6 +536,8 @@ def _line_kind(line):
     )
     if re.search(r"\b(?:extended|extend|diperpanjang|perpanjangan)\b", de, re.I):
         return "registration_close", True
+    if re.search(r"(?i)\bdl\s*[:：]", line):
+        return "registration_close", False
     if re.search(r"\b(?:pendaftaran|registrasi|registration)\s*(?:dan|&|/)\s*(?:seleksi|screening|pengumpulan)\b", line, re.I):
         return "registration_close", False
     if re.search(r"\b(?:wawancara|interview)\b", line, re.I):
@@ -546,7 +563,7 @@ def _line_kind(line):
     if re.search(
         r"\b(?:pendaftaran|registrasi|registration|deadline|pengumpulan\s+berkas|"
         r"open\s+recruitment|rekrutmen\s+terbuka|open\s+submission|penutupan\s+pendaftaran|"
-        r"batas\s+(?:akhir\s+)?pendaftaran|ditutup|tutup|oprec)\b",
+        r"batas\s+(?:akhir\s+)?(?:pendaftaran|pengisian|waktu)|ditutup|tutup|oprec)\b",
         line,
         re.I,
     ):
@@ -559,6 +576,204 @@ def _line_kind(line):
             return "registration_open", False
         return "registration_close", False
     return None, False
+
+
+_BARE_HEADING = re.compile(
+    r"\b(?:panduan|guidebook|informasi|info|link|tautan|formulir|form|contact|"
+    r"narahubung|cp|sosial|media|instagram|tiktok|email|persyaratan|kriteria|"
+    r"divisi|prodi|klaster|benefit|keunggulan|lebih\s+lanjut)\b",
+    re.I,
+)
+_DATE_PREFIX_WORDS = {
+    "hari", "tanggal", "tgl", "ini", "besok", "lusa", "senin", "selasa",
+    "rabu", "kamis", "jumat", "sabtu", "minggu", "ahad", "paling", "lambat",
+    "sampai", "hingga", "sebelum", "batas", "deadline", "terakhir", "pukul",
+    "jam", "wib", "wita", "wit", "mulai", "dari", "pada", "tahun", "bulan",
+    "s", "d", "to", "and",
+}
+
+
+def _bare_label(line):
+    s = re.sub(r"[\U0001F000-\U0001FAFF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]+", " ", line)
+    s = re.sub(r"\s+", " ", s.strip(" \t-–—•·*_>└┌│|:：")).strip()
+    if not s or len(s) > 60 or _date_exprs(s) or re.search(r"[.!?]", s):
+        return False
+    if _BARE_HEADING.search(s):
+        return False
+    return bool(_line_kind(s)[0])
+
+
+def _date_prefix_allowed(line, exprs):
+    if not exprs:
+        return False
+    prefix = line[: exprs[0]["span"][0]]
+    prefix = re.sub(r"[\U0001F000-\U0001FAFF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]+", " ", prefix)
+    prefix = re.sub(r"[^A-Za-z\s]", " ", prefix.replace("'", "").replace("’", ""))
+    words = [w.casefold() for w in prefix.split()]
+    return all(w in _DATE_PREFIX_WORDS for w in words)
+
+
+def _deadline_lead(line):
+    if _line_kind(line)[0] not in ("registration_close", "registration_open"):
+        return False
+    if re.search(
+        r"\b(?:sampai|hingga|sebelum|paling\s+lambat|batas(?:\s+akhir)?|deadline|"
+        r"diperpanjang(?:\s+hingga|\s+sampai)?|extended(?:\s+until)?)\s*[:：]?\s*$",
+        line,
+        re.I,
+    ):
+        return True
+    return bool(
+        re.search(
+            r"\b(?:akan\s+dilaksanakan|dilaksanakan\s+pada|diselenggarakan(?:\s+pada)?|"
+            r"menyelenggarakan|pelaksanaan)\b",
+            line,
+            re.I,
+        )
+    )
+
+
+def _web_period_value(token):
+    return {"I": 1, "II": 2, "III": 3, "IV": 4}.get(
+        token.upper(), int(token) if token.isdigit() else None
+    )
+
+
+def _web_year_candidates(text):
+    spans = (
+        [m.span() for m in DATE.finditer(text)]
+        + [m.span() for m in MONTH_YEAR_WEB.finditer(text)]
+        + [m.span() for m in ACADEMIC_YEAR.finditer(text)]
+    )
+    out = []
+    for m in YEAR_TOKEN_WEB.finditer(text):
+        y = int(m[1])
+        if not 2025 <= y <= 2030:
+            continue
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        out.append((y, m.start()))
+    return out
+
+
+def _web_url_years(text):
+    urls = list(dict.fromkeys(m[0].rstrip(".,;:)") for m in WEB_LINK.finditer(text)))
+    out = []
+    for u in urls:
+        if ACADEMIC_YEAR.search(u) or re.search(r"20\d{2}\s*[-/]\s*20\d{2}", u):
+            continue
+        ys = {int(x[1]) for x in YEAR_TOKEN_WEB.finditer(u) if 2025 <= int(x[1]) <= 2030}
+        if len(ys) == 1:
+            out.append((next(iter(ys)), u, text.find(u)))
+    return out
+
+
+def _web_year_scores(text, facts=None, kind=None):
+    scores = {}
+    active = kind in ("recruitment", "extension", "closing", "correction", "cancellation", "initiator")
+    blocked = kind in ("sales", "seeking_team", "general")
+
+    def add(y, w, ev, pos=10**9):
+        if not 2025 <= y <= 2030:
+            return
+        row = scores.setdefault(y, [0, None, pos])
+        row[0] += w
+        if row[1] is None or pos < row[2]:
+            row[1] = ev
+            row[2] = pos
+
+    if blocked:
+        return scores
+    for pat in (PERIOD_WEB_WORD, PERIOD_WEB_SHORT):
+        for m in pat.finditer(text):
+            if m[2]:
+                add(int(m[2]), 6, m[0], m.start())
+    url_spans = [m.span() for m in WEB_LINK.finditer(text)]
+    for y, pos in _web_year_candidates(text):
+        line_start = text.rfind("\n", 0, pos) + 1
+        sentence_start = max([line_start] + [text.rfind(ch, 0, pos) + 1 for ch in ".!?"])
+        prefix = text[max(sentence_start, pos - 120) : pos]
+        in_url = any(a <= pos < b for a, b in url_spans)
+        if re.search(r"KKN", prefix, re.I):
+            add(y, 3, text[max(sentence_start, pos - 60) : min(len(text), pos + 12)].strip(), pos)
+        elif active and not in_url and pos < 400:
+            add(y, 1, text[max(0, pos - 40) : min(len(text), pos + 12)].strip(), pos)
+    if active:
+        for y, u, pos in _web_url_years(text):
+            add(y, 2, u, pos)
+    return scores
+
+
+def _web_cycle_year(pub, period, kind, text):
+    if not pub or kind not in ("recruitment", "extension", "initiator"):
+        return None
+    day = pub.date() if isinstance(pub, datetime) else pub
+    if re.search(
+        r"\b(?:reseller|open po|peluang usaha|berjualan|produk kuliner|donasi buku|"
+        r"pengumpulan buku|heregistrasi|mendaftar ulang|ukt|semester genap|"
+        r"pelatihan pengelolaan|konfirmasi kehadiran|penundaan pembayaran|"
+        r"keringanan pembayaran)\b",
+        text,
+        re.I,
+    ):
+        return None
+    if not (
+        re.search(r"\bKKN\b|KKN[- ]?PPM|#KKN", text, re.I)
+        or re.search(
+            r"\b(?:DPL|dosen\s+pembimbing\s+lapangan|klaster|program\s+studi|prodi|"
+            r"saintek|soshum|medika|agro|pengabdian\s+masyarakat)\b",
+            text,
+            re.I,
+        )
+    ):
+        return None
+    head = text[:600]
+    if not re.search(
+        r"\b(?:open\s+recruit(?:ment)?|oprec|rekrutmen(?:\s+terbuka)?|open\s+call|"
+        r"penjaringan|open\s+opportunity|close\s+recruitment|last\s+call|last\s+day|"
+        r"membuka\s+kesempatan|membuka\s+pendaftaran|pendaftaran\s+anggota|"
+        r"mencari\s+anggota|golek\s+konco)\b",
+        head,
+        re.I,
+    ):
+        return None
+    links = bool(WEB_LINK.search(text))
+    date_like = bool(DATE.search(text) or re.search(rf"\b\d{{1,2}}\s+(?:{MONTH_PAT})\b", text, re.I))
+    team_like = bool(
+        re.search(
+            r"(?:KKN(?:[- ]?PPM)?(?:\s+UGM)?|TIM\s+KKN)\s+(?:Periode\s+[IVX0-9]+\s+)?"
+            r"(?:[-–—:]\s*)?(?:20\d{2}\s+)?[A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+){0,4}",
+            text,
+        )
+    )
+    if not (links or date_like or team_like):
+        return None
+    if period == 4:
+        return day.year
+    return day.year + 1 if day.month >= 11 else day.year
+
+
+def _infer_period_year(text, facts, pub, kind):
+    scores = _web_year_scores(text, facts, kind)
+    year, source = None, None
+    if scores:
+        best = max(scores.items(), key=lambda kv: (kv[1][0], -kv[1][2]))
+        year, source = best[0], "explicit"
+    matches = []
+    for pat in (PERIOD_WEB_WORD, PERIOD_WEB_SHORT):
+        matches.extend(pat.finditer(text))
+    period = None
+    if matches:
+        pick = next(
+            (m for m in matches if m[2] and year is not None and int(m[2]) == year),
+            None,
+        ) or matches[0]
+        period = _web_period_value(pick[1])
+    if year is None:
+        cycle = _web_cycle_year(pub, period, kind, text)
+        if cycle is not None:
+            year, source = cycle, "cycle"
+    return period, year, source
 
 
 def _event_dict(kind, day, end_day, at, tz, source, revised):
@@ -705,12 +920,14 @@ def _parse_source_events(text, source):
                     pending_kind, pending_revised = kind, revised
             continue
         if kind is None:
+            if not _date_prefix_allowed(line, exprs):
+                continue
             nxt = lines[idx + 1] if idx + 1 < len(lines) else ""
-            if nxt and not _date_exprs(nxt):
+            if nxt and not _date_exprs(nxt) and _bare_label(nxt):
                 kind, revised = _line_kind(nxt)
             if kind is None:
                 prev = lines[idx - 1] if idx else ""
-                if prev and not _date_exprs(prev):
+                if prev and not _date_exprs(prev) and (_bare_label(prev) or _deadline_lead(prev)):
                     kind, revised = _line_kind(prev)
             if kind is None and pending_kind:
                 kind, revised = pending_kind, pending_revised
@@ -1193,6 +1410,26 @@ GENERIC_WORDS = {
     "kriteria",
     "dicari",
     "waktu",
+    "link",
+    "tautan",
+    "akan",
+    "ditutup",
+    "tutup",
+    "malam",
+    "pukul",
+    "wib",
+    "wita",
+    "wit",
+    "jam",
+    "menit",
+    "of",
+    "for",
+    "days",
+    "resmi",
+    "penerus",
+    "penjaringan",
+    "awal",
+    "ini",
 }
 GENERIC_TITLE_RE = re.compile(
     r"^(?:progress|last\s+day|last\s+call|coming\s+soon|coming|soon|bidding|bid|"
@@ -1251,16 +1488,28 @@ def corroborated(value, text):
 
 
 def clean_name(value):
+    raw = literal(value)
+    if re.search(
+        r"\b(?:akan|ditutup|tutup|malam|pukul|wib|wita|wit|jam|menit|link|tautan|"
+        r"for\s+\d+\s+days?|hari\s+ini)\b",
+        raw,
+        re.I,
+    ):
+        return None
     s = re.sub(
         r"\b(?:extended|extend|oprec|open\s+recruit\w*|recruitmen\w*|rekrutmen terbuka|"
-        r"anggota tim|tim kkn[- ]?ppm|kkn[- ]?ppm|ugm|(?:tim )?kkn|tim|"
+        r"penerus|resmi|diperpanjang|open\s+call|penjaringan|anggota\s+awal|"
+        r"golek\s+konco|masih(?:\s+dibuka|\s+buka)?|membuka|buka|kesempatan|"
+        r"untukmu|hadir|mengajak|for\s+\d+\s+days?|"
+        r"anggota tim|tim kkn[- ]?ppm|kkn[- ]?ppm|ppm|ugm|(?:tim )?kkn|tim|"
         r"periode\s*(?:[iv]+|\d)|tahun|20\d\d|last call|last day|hari terakhir|"
         r"info extended|is calling|dibuka|open opportunity|close recruitment|"
         r"open submission|pengusung|h-\d+|progress|coming soon|coming|soon|"
         r"bidding|bid|segera|update|info|pengumuman|pendaftaran|recruitment|"
-        r"rekrutmen|registration|(?:\d+\s*)?(?:hours?|hrs?|minutes?|mins?|days?)\s+left)\b",
+        r"rekrutmen|registration|(?:\d+\s*)?(?:hours?|hrs?|minutes?|mins?|days?)\s+left|"
+        r"of)\b",
         " ",
-        literal(value),
+        raw,
         flags=re.I,
     )
     s = literal(s)
@@ -1289,7 +1538,10 @@ def clean_name(value):
             r"dpl|sampurasun|kabar|bagaimana|hallo|anggota|kkn|selamat|rekrutmen|"
             r"timeline|assalamualaikum|terakhir|kesempatan|info|menunggu|baca|"
             r"pendaftar|progress|coming|soon|bidding|berkoordinasi|koordinasi|"
-            r"pemda|sudah)\b",
+            r"pemda|sudah|link|tautan|akan|ditutup|tutup|malam|pukul|wib|wita|"
+            r"wit|jam|menit|for|days?|of|ini|mahasiswa|mahasiswi|laki-laki|"
+            r"perempuan|rumpun|kualifikasi|syarat|berkas|dokumen|jurusan|prodi|"
+            r"klaster|program\s+studi|benefit|keunggulan|kontak)\b",
             s,
             re.I,
         )
@@ -1298,12 +1550,40 @@ def clean_name(value):
     return None
 
 
+KKN_TEAM_RE = re.compile(
+    r"(?:^|[\s*\[\(])(?i:(?:TIM[ \t]+)?KKN(?:[- ]?PPM)?(?:[- ]?UGM)?)[?!.,:;\s]+"
+    r"(?i:(?:Periode[ \t]+(?:IV|III|II|I|[1-4])[ \t]*)?)(?i:(?:Tahun\s+)?)"
+    r"(?:[-–—:]\s*)?(?:20\d{2}\s+)?"
+    r"((?:[A-Z][A-Za-z'’\-]*[ \t]+){0,5}[A-Z][A-Za-z'’\-]*)"
+)
+TEAM_YEAR_RE = re.compile(
+    r"(?:^|[\n–—:—-])[ \t]*((?:[A-Z][A-Za-z'’\-]*[ \t]+){1,5}[A-Z][A-Za-z'’\-]*)[ \t]+20\d{2}\b"
+)
+
+
+def _explicit_team_candidates(text):
+    raw = norm(text)
+    out = []
+    for m in KKN_TEAM_RE.finditer(raw):
+        cand = m[1].strip()
+        if cand and not re.match(
+            r"(?i)^(?:PERIODE|PERIOD|TIM|KKN|PPM|UGM|I|II|III|IV|\d+)$", cand
+        ):
+            out.append(cand)
+    for m in TEAM_YEAR_RE.finditer(raw):
+        cand = m[1].strip()
+        if cand and not re.search(r"(?i)\b(?:KKN|PPM|UGM|TIM|PERIODE|PERIOD)\b", cand):
+            out.append(cand)
+    return out
+
+
 def heading(text, team, loc):
     # Prefer a corroborated team in a short heading; never infer from URL/contact.
     lines = [literal(part) for part in text[:600].splitlines() if literal(part)]
     candidates = []
     if team and corroborated(team, text):
         candidates.append(team)
+    candidates.extend(_explicit_team_candidates(text[:1200]))
     candidates.extend(lines[:6])
     location_names = {
         name.casefold() for name in (*PROVINCES, *DISTRICTS)
@@ -1330,6 +1610,13 @@ def heading(text, team, loc):
             s
             and not is_generic_title(s)
             and s.casefold() not in location_names
+            and not (
+                "," in s
+                and all(
+                    part.strip().casefold() in location_names
+                    for part in s.split(",")
+                )
+            )
         ):
             return s
     province_names = {name.casefold() for name in PROVINCES}
@@ -1435,22 +1722,15 @@ def project(row, cache, now):
                 continue
             seen_facts.add(key)
             facts.append(dict(page=fact["page"], topic=topic, text=s))
-    period, year = an.get("period"), an.get("year")
-    p = re.search(
-        r"\b(?:periode|period|P)\s*(IV|III|II|I|[1-4])\b(?:\s*[-/:]?\s*(?:tahun\s*)?(20\d\d))?",
-        text,
-        re.I,
+    period = an.get("period") if type(an.get("period")) is int and 1 <= an.get("period") <= 4 else None
+    year = an.get("year") if type(an.get("year")) is int and 2025 <= an.get("year") <= 2030 else None
+    det_period, det_year, det_source = _infer_period_year(
+        text, [f["text"] for f in facts], pub, kind
     )
-    if p:
-        period = {"I": 1, "II": 2, "III": 3, "IV": 4}.get(
-            p[1].upper(), int(p[1]) if p[1].isdigit() else None
-        )
-        if p[2]:
-            year = int(p[2])
-    if not year:
-        y = re.search(r"\b20\d{2}\b", text[:130])
-        if y and not DATE.search(text[:130]):
-            year = int(y[0])
+    if det_period is not None:
+        period = det_period
+    if det_year is not None and (det_source == "explicit" or year is None):
+        year = det_year
     result = parse_schedule(
         text, now, pub, kind, facts=[dict(f, source="guide") for f in facts]
     )
@@ -1703,6 +1983,9 @@ def poster_quotes(root, items, rows, now=None):
             continue
         meta = ref.get("meta")
         digest = meta.get("sha256") if isinstance(meta, dict) else None
+        # The immutable source binding is independent of extracted snippets.
+        if isinstance(meta, dict) and meta.get("status") == "local_verified" and isinstance(digest,str) and re.fullmatch(r"[0-9a-f]{64}",digest):
+            i["_posterDigest"] = digest
         result = facts.get(digest, {})
         if not isinstance(result, dict):
             continue
@@ -1858,6 +2141,68 @@ def export(db_path):
     poster_quotes(db.parent / "vision", items, rows, now)
     reviewed_poster_facts(db.parent / "vision", items, rows, now)
     archive_schedule_facts(db.parent, items, now)
+
+    def _title_key(title):
+        return re.sub(r"[^a-z0-9]+", " ", literal(title).casefold()).strip()
+
+    by_apply, by_guide, by_title = defaultdict(set), defaultdict(set), defaultdict(list)
+    for i in items:
+        if not i.get("year"):
+            continue
+        if i.get("applyUrl"):
+            by_apply[i["applyUrl"]].add((i["year"], i.get("period")))
+        if i.get("guideUrl"):
+            by_guide[i["guideUrl"]].add((i["year"], i.get("period")))
+        if is_known_name(i.get("title", "")):
+            by_title[_title_key(i["title"])].append(
+                (i["year"], i.get("period"), i.get("province"))
+            )
+    for i in items:
+        if i.get("year") and i.get("period") is not None and i.get("province"):
+            continue
+        for index, url in ((by_apply, i.get("applyUrl")), (by_guide, i.get("guideUrl"))):
+            if not url:
+                continue
+            tuples = {t for t in index.get(url, set()) if t[0]}
+            years = {t[0] for t in tuples}
+            if not i.get("year") and len(years) == 1:
+                i["year"] = next(iter(years))
+            if i.get("period") is None and i.get("year"):
+                periods = {
+                    t[1] for t in tuples if t[0] == i["year"] and t[1] is not None
+                }
+                if len(periods) == 1:
+                    i["period"] = next(iter(periods))
+        if is_known_name(i.get("title", "")):
+            tuples = by_title.get(_title_key(i["title"]), [])
+
+            def common(values):
+                counts = defaultdict(int)
+                for value in values:
+                    counts[value] += 1
+                if not counts:
+                    return None
+                top = max(counts.values())
+                winners = [v for v, n in counts.items() if n == top]
+                return winners[0] if len(winners) == 1 else None
+
+            if not i.get("year"):
+                year_pick = common(t[0] for t in tuples)
+                if year_pick is not None:
+                    i["year"] = year_pick
+            if i.get("period") is None and i.get("year"):
+                period_pick = common(
+                    t[1] for t in tuples if t[0] == i["year"] and t[1] is not None
+                )
+                if period_pick is not None:
+                    i["period"] = period_pick
+            if not i.get("province") and i.get("year"):
+                province_pick = common(
+                    t[2] for t in tuples if t[0] == i["year"] and t[2]
+                )
+                if province_pick is not None:
+                    i["province"] = province_pick
+                    i["region"] = REGION.get(i["province"])
 
     def identity(i):
         return (
