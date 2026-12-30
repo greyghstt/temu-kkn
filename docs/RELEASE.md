@@ -25,3 +25,7 @@ Sesuai evaluasi pengguna, Atlas hanya menampilkan tiga angka utama (jumlah tim, 
 
 ### Judul tab dan tanda baca
 Judul tab beranda cukup Temu KKN; halaman lain mempertahankan nama halaman dan merek. Teks antarmuka tidak menggunakan em dash. Teks pengumuman asli dan aturan ekstraksi tetap utuh.
+
+### Arsip Atlas di ponsel
+Aturan `.record` dari arsip lama di `site.css` ikut mengenai baris arsip Atlas dan menambahkan awalan "S.d." pada layar kecil. Baris arsip Atlas kini memakai kelas terpisah `.atlasRecord`; tata letak sampai 600 px memakai kolom fleksibel, tanggal dan tenggat dapat membungkus, dan label status tidak memaksa lebar. `tests/browser/atlas.cjs` memeriksa posisi setiap sel, teks yang keluar dari sel, tumpang tindih, serta tidak adanya awalan buatan pada 12 lebar 320 sampai 1366 px.
+Staging: 119 unit test (118 lulus, 1 dilewati); 1.781 halaman dan 1.732 tautan internal lulus dengan pola data privat nol. Chromium dan Firefox lulus `atlas.cjs`, `journey.cjs`, `next.cjs`, `controls.cjs`, dan `recruitment.cjs`; axe pada arsip Atlas 320 dan 390 tidak menemukan pelanggaran otomatis. `journey.cjs` disesuaikan dengan filter, perbandingan eksplisit 2 sampai 4 tim, dan agenda saat ini; `test.cjs` hanya diperbarui pemilih kelas arsipnya.

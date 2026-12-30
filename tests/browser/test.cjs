@@ -99,14 +99,14 @@ const assert = require("node:assert/strict"),
       await check("map");
       assert.equal(await p.locator("#map path").count(), 38);
       const total = Number(await $("#metrics strong").textContent());
-      assert.equal(await p.locator(".record").count(), total);
+      assert.equal(await p.locator(".atlasRecord").count(), total);
       await $("#reposts").check();
       assert.equal(
-        await p.locator(".record").count(),
+        await p.locator(".atlasRecord").count(),
         Number(await p.locator("#metrics strong").nth(1).textContent()),
       );
       await $("#find").fill("XXNONE888");
-      assert.equal(await p.locator(".record").count(), 0);
+      assert.equal(await p.locator(".atlasRecord").count(), 0);
       await $("#find").fill("");
       await $("#reposts").uncheck();
       await $("#map circle")
@@ -117,7 +117,7 @@ const assert = require("node:assert/strict"),
       await $("#ranking button").click();
       assert(Number(await $("#metrics strong").textContent()) < total);
       await $("#clearMap").click();
-      assert.equal(await p.locator(".record").count(), total);
+      assert.equal(await p.locator(".atlasRecord").count(), total);
       await $("nav a:nth-child(3)").click();
       await check("agenda");
       await p.goto("/tentang/");

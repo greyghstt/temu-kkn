@@ -15,20 +15,27 @@ const assert = require("node:assert/strict");
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("/?status=all");
-    await p.waitForSelector("[data-status=all]");
-    await p.click("#quickProdi");
+    await p.waitForSelector("[data-status=all][aria-pressed=true]");
+    await p.click("#toggle");
     assert.equal(await p.locator("#programs option").count(), 93);
-    await p.fill("#prodi", "ELINS");
-    await p.selectOption("#fit", "unknown");
+    await p.locator('input[name="eligibility"][value="unknown"]').check();
     await p.click("#done");
-    await p.waitForSelector(".team");
-    await p.click(".reset");
-    for (let i = 0; i < 3; i++) await p.locator(".entry .save").nth(i).click();
+    await p.fill("#prodi", "ELINS");
+    await p.waitForFunction(
+      () => document.querySelector("#chips").textContent.includes("ELINS"),
+    );
+    await p.click("#chips .reset");
+    for (let i = 0; i < 3; i++) await p.locator("#list .save").nth(i).click();
     await p.goto("/tersimpan/");
+    await p.waitForSelector(".saved-more");
+    assert.equal(await p.locator("#list .entry").count(), 3);
     await p.click("#compare summary");
-    await p.locator("#compare input").last().check();
+    const cmp = p.locator("#compare input[data-compare]");
+    assert.equal(await cmp.count(), 3);
+    for (let i = 0; i < 3; i++) await cmp.nth(i).check();
+    assert.equal(await p.locator("#compare table thead th").count(), 4);
     assert.equal(
-      await p.locator("#compare table tr:first-child td").count(),
+      await p.locator("#compare table tbody tr:first-child td").count(),
       3,
     );
     await p.locator(".saved-more summary").first().click();
@@ -47,6 +54,7 @@ const assert = require("node:assert/strict");
       () => document.querySelectorAll(".entry").length === 3,
     );
     await p.goto("/tenggat/");
+    await p.waitForSelector("#agendaList");
     const add = p.locator("button.ics:visible").first();
     if (await add.count()) {
       await add.click();

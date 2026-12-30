@@ -501,7 +501,7 @@
       const r = link(
         "",
         "/oprec/" + encodeURIComponent(item.id) + "/",
-        "record",
+        "atlasRecord",
       );
       const dateEl = node("span", "recDate");
       const time = node("time", "", dateTimeValue(item.publishedAt));

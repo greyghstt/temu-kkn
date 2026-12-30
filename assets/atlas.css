@@ -229,7 +229,7 @@ body[data-view="atlas"] #history {
 #archive {
   margin-top: 8px;
 }
-.atlasHistory .record {
+.atlasHistory .atlasRecord {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 150px 110px 130px 100px;
   grid-template-areas: "date title prov status deadline kind";
@@ -243,11 +243,11 @@ body[data-view="atlas"] #history {
   line-height: 1.35;
   text-decoration: none;
 }
-.atlasHistory .record:hover {
+.atlasHistory .atlasRecord:hover {
   background: color-mix(in srgb, var(--accent) 5%, var(--surface-raised));
   text-decoration: none;
 }
-.atlasHistory .record:focus-visible {
+.atlasHistory .atlasRecord:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -375,7 +375,7 @@ body[data-view="atlas"] #history {
 }
 
 @media (max-width: 1000px) {
-  .atlasHistory .record {
+  .atlasHistory .atlasRecord {
     grid-template-columns: 140px minmax(0, 1fr) 130px;
     grid-template-areas:
       "date title status"
@@ -426,27 +426,38 @@ body[data-view="atlas"] #history {
   }
 }
 @media (max-width: 600px) {
-  .atlasHistory .record {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .atlasHistory .atlasRecord {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
     grid-template-areas:
       "title status"
-      "date date"
       "prov prov"
+      "date date"
       "deadline kind";
-    gap: 4px 10px;
+    align-items: start;
+    gap: 5px 10px;
     padding: 10px 0;
   }
   .recStatus {
     justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .recKind {
+    min-width: 0;
     text-align: right;
+    overflow-wrap: anywhere;
   }
   .recDate,
   .recDeadline {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 5px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: 2px 5px;
   }
   .matrix {
     min-width: 360px;
