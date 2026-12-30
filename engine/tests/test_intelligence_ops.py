@@ -19,6 +19,13 @@ class TestRules(unittest.TestCase):
         self.assertEqual(classify(BODY.replace("Prodi yang dibutuhkan ELINS","Tidak menerima ELINS"),False,CFG,D)["tier"],"archive")
     def test_sales(self):
         self.assertEqual(classify("Jual kaos KKN",False,CFG,D)["tier"],"archive")
+    def test_rate_limited_primary_not_recalled_on_next_message(self):
+        from unittest.mock import patch
+        from radar.intelligence import opencode_model
+        with patch("radar.intelligence._text_cooldowns",{}), patch("radar.opencode_bridge.ask",side_effect=[RuntimeError("429"),{"evidence":{}},{"evidence":{}}]) as fn:
+            self.assertEqual(opencode_model(BODY,CFG)["_provider"],"vansrouter")
+            self.assertEqual(opencode_model(BODY,CFG)["_provider"],"vansrouter")
+            self.assertEqual([c.kwargs["provider_id"] for c in fn.call_args_list],["routerplus","vansrouter","vansrouter"])
     def test_text_provider_fallback(self):
         from unittest.mock import patch
         from radar.intelligence import opencode_model
@@ -49,9 +56,9 @@ class TestRules(unittest.TestCase):
     def test_period_without_year_and_url_year(self):
         body=("*[OPEN RECRUITMENT TIM KKN-PPM UGM PERIODE II: SAGARA PESANGGARAN]*\n"
               "Telah dibuka pendaftaran anggota Tim KKN-PPM UGM Periode 2: Sagara Pesanggaran\n"
-              "https://forms.gle/FixtureForm2027\n"
+              "https://forms.gle/eTSjWL6EEvBxMWf7A\n"
               "- 27–30 Desember 2026: Pendaftaran\n- 3 Januari 2027: Pengumuman Seleksi Berkas\n"
-              "https://bit.ly/FixtureApply2027")
+              "https://bit.ly/PendaftaranSagara2027")
         a=classify(body,False,CFG,date(2026,12,27),published_at="2026-12-27T08:33:00+00:00")
         self.assertEqual((a["year"],a["period"],a["deadline"]),(2027,2,"2026-12-30"))
     def test_cycle_fallback_only_for_active_kkn_recruitment(self):

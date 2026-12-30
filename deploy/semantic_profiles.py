@@ -7,8 +7,8 @@ PROJECT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PROJECT/'src'))
 sys.path.insert(0,str(PROJECT/'engine' if (PROJECT/'engine/radar').is_dir() else Path.home()/'projects/grey-kkn-radar'))
 from export_data import export
-from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider,bind_inputs,text_route
-from radar.opencode_bridge import ask
+from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider,bind_inputs,text_route,source_context
+from radar.opencode_bridge import ask,provider_failure
 
 def export_with_retry(db_path):
     """WAL may be unavailable briefly during concurrent source refresh.
@@ -21,6 +21,18 @@ def export_with_retry(db_path):
             if not delay or not transient:raise
             print(f"source database temporarily unavailable; retry in {delay}s",flush=True)
             time.sleep(delay)
+
+def decode_profiles(result, expected):
+    raw=result.get("profiles")
+    if not isinstance(raw,list):raise ValueError("invalid JSON profiles list")
+    profiles={}
+    for profile in raw:
+        if not isinstance(profile,dict):raise ValueError("invalid JSON profile")
+        uid=profile.get("id")
+        if not isinstance(uid,str) or uid not in expected or uid in profiles:
+            raise ValueError("invalid JSON profile identifier")
+        profiles[uid]=profile
+    return profiles
 
 def main():
     ap=argparse.ArgumentParser()
@@ -45,11 +57,12 @@ def main():
     if args.output_cache is None:
         with open_store(root) as db:
             retries={r[0]:r[1:] for r in db.execute("SELECT team_id,fingerprint,attempts,next_at,reason FROM retries")}
+            cooldowns={r[0]:r[1] for r in db.execute("SELECT provider,next_at FROM provider_cooldowns WHERE next_at>?",(int(time.time()),))}
         # Import verified pilot records (legacy cache), not raw sources.
         for path in cache.glob("*.json"):
             record=read_json(path)
-            if record.get("schema")==SCHEMA and record.get("profile") and record.get("fingerprint") and len(path.stem)==10:save_record(root,path.stem,record)
-    else:retries={}
+            if record.get("schema")==SCHEMA and record.get("profile") and record.get("fingerprint") and len(path.stem)==10:save_record(root,path.stem,record,legacy=True)
+    else:retries={};cooldowns={}
 
     if args.export_cache and args.export_cache.is_file():
         data=read_json(args.export_cache)
@@ -58,10 +71,7 @@ def main():
         if args.export_cache:
             fd=os.open(args.export_cache,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
             with os.fdopen(fd,'w') as f:json.dump(data,f,ensure_ascii=False)
-    archive_path=root/'vision/archive.sqlite'
-    archive=sqlite3.connect(archive_path.as_uri()+'?mode=ro',uri=True) if archive_path.is_file() else None
-    ledger=read_json(root/'guidebooks/sources.json')
-    posters=read_json(root/'vision/posters.json')
+    archive,ledger,posters=source_context(root)
     bind_inputs(data['items'],archive,ledger)
     groups=defaultdict(list)
     for i in data['items']:groups[i['latestId']].append(i)
@@ -125,24 +135,27 @@ def main():
     batches.sort(key=lambda pair:min(order[uid] for uid,_,_ in pair[1]))
     def defer(uid,g,reason,provider):
         fp=fingerprint(g);uid=cache_key(uid);retry=retries.get(uid);n=(retry[1]+1 if retry and retry[0]==fp else 1)
-        with open_store(root) as db:db.execute("INSERT OR REPLACE INTO retries VALUES(?,?,?,?,?)",(uid,fp,n,int(time.time()+max(900 if reason=="rate_limit" else 0,min(3600,60*2**min(n,6)))),provider+":"+reason))
-    blocked_providers=set()
+        with open_store(root) as db:db.execute("INSERT OR REPLACE INTO retries VALUES(?,?,?,?,?)",(uid,fp,n,int(time.time()+min(3600,60*2**min(n,6))),provider+":"+reason))
+    blocked_providers=set(cooldowns)
     blocked_lock=threading.Lock()
     def run(provider,batch):
-        with blocked_lock:blocked=provider in blocked_providers
+        with blocked_lock:
+            if provider in blocked_providers and args.fallback:
+                alternative=retry_provider(provider,provider+":cooldown")
+                if alternative not in blocked_providers:provider=alternative
+            blocked=provider in blocked_providers
         if blocked:
-            # Existing cooldown: don't waste API requests. Persist alternate-route retry.
-            if args.output_cache is None:
-                for uid,g,_ in batch:defer(uid,g,"rate_limit",provider)
-            return 0,len(batch),"provider cooldown",provider
+            # No actual request occurred; do not increase attempts or change last provider.
+            return 0,len(batch),"provider cooldown (no request)",provider
         payload=[{'id':uid,'published':{i['id']:i.get('publishedAt') for i in g},'sources':sources} for uid,g,sources in batch]
+        count=0
         try:
             prompt=INSTRUCTION if not args.identity_only else """Ekstrak identitas tim dan jadwal pendaftaran dari sumber. JSON ringkas tanpa Markdown: {"profiles":[{"id":"ID","name":{"text":"nama asli tim","ref":"ID sumber","quote":"kutipan persis yang menyebut nama"},"location":{"text":"lokasi sesuai sumber","ref":"ID sumber","quote":"kutipan persis"},"schedule":[{"text":"jadwal pendaftaran/extend","ref":"ID sumber","quote":"kutipan persis label dan tanggal"}]}]}. Gunakan null jika nama/lokasi tidak diketahui; schedule [] jika tidak ada. Bukan sapaan, nama prodi, judul persyaratan, atau slogan. Jangan mengarang. Jika ada perpanjangan dalam pesan lebih baru, gunakan itu. Maksimal 2 schedule per tim."""
-            compact=False
+            # Compact arrays reduce output tokens and invalid JSON on the alternate.
+            compact=not args.identity_only and (provider=="vansrouter" or sum(len(v) for _,_,sources in batch for v in sources.values())>=10000)
             if compact:prompt=COMPACT_INSTRUCTION
             result=ask(prompt,payload,effort=args.effort,timeout=150 if args.identity_only else 240,provider_id=provider)
-            profiles={p.get('id'):p for p in result.get('profiles',[]) if isinstance(p,dict)}
-            count=0
+            profiles=decode_profiles(result,{uid for uid,_,_ in batch})
             for uid,g,sources in batch:
                 if uid not in profiles:continue
                 p=validate(expand_compact(profiles[uid]) if compact else profiles[uid],sources)
@@ -164,13 +177,16 @@ def main():
             return count,len(batch),None,provider
         except Exception as e:
             msg=str(e).casefold()
-            reason="rate_limit" if any(x in msg for x in ("429","rate limit","quota","too many requests")) else "timeout" if "timed out" in msg else "invalid_json" if "json" in msg else type(e).__name__
-            if reason=="rate_limit":
+            reason=provider_failure(msg)
+            if reason in ("rate_limit","authentication"):
                 with blocked_lock:blocked_providers.add(provider)
+                if args.output_cache is None:
+                    with open_store(root) as db:
+                        db.execute("INSERT OR REPLACE INTO provider_cooldowns VALUES(?,?,?)",(provider,int(time.time()+900),reason))
             if args.output_cache is None:
                 for uid,g,_ in batch:
                     if get_cached(uid,g) is None:defer(uid,g,reason,provider)
-            return 0,len(batch),type(e).__name__+': '+str(e)[:160],provider
+            return count,len(batch),type(e).__name__+":"+reason,provider
     ok=failed=0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(args.workers,3))) as pool:
         for fut in concurrent.futures.as_completed([pool.submit(run,p,b) for p,b in batches]):

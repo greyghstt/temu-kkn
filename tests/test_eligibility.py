@@ -289,6 +289,20 @@ class EligibilityTest(unittest.TestCase):
             )
         )
 
+    def test_latest_explicit_exclusion_survives_partial_semantic_profile(self):
+        item={"body":"Tidak menerima prodi Teknik Elektro. Gizi diutamakan.",
+              "semanticProfile":{"eligibility":[{"scope":"program","target":"Gizi","rule":"preferred","text":"Gizi diutamakan","ref":"post:x","quote":"Gizi diutamakan"}]}}
+        prepare(item)
+        self.assertIn("Teknik Elektro",item["excludedPrograms"])
+        self.assertIn("Gizi",item["preferredPrograms"])
+
+    def test_latest_exclusion_overrides_old_semantic_preference(self):
+        item={"body":"Tidak menerima prodi Teknik Elektro.",
+              "semanticProfile":{"eligibility":[{"scope":"program","target":"Teknik Elektro","rule":"preferred","text":"Teknik Elektro diutamakan","ref":"post:old","quote":"Teknik Elektro diutamakan"}]}}
+        prepare(item)
+        self.assertIn("Teknik Elektro",item["excludedPrograms"])
+        self.assertNotIn("Teknik Elektro",item["preferredPrograms"])
+
     def test_cohort_prepare_preserves_safe_flags_and_no_raw_body(self):
         item = {
             "body": "Kami bekerja sama dengan ELINS. Komposisi tim: 4 klaster lengkap. bodyonlyxyz",

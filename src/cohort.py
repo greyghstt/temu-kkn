@@ -74,6 +74,16 @@ def prepare(item):
             seen.add(key)
             rules.append(dict(scope=f["scope"],target=f["target"],rule=f["rule"],order=None,
                 evidence={"quote":f["quote"],"source":"announcement" if f["ref"].startswith("post:") else "guide","topic":"Prodi","page":None}))
+        # A partial model response cannot remove direct exclusions from the
+        # current announcement or restore an explicitly excluded target.
+        # Also retain direct open-all evidence when the model omits it.
+        direct=[r for r in flags["eligibilityRules"] if r.get("evidence",{}).get("source")=="announcement" and r.get("rule") in ("excluded","all") and r.get("scope") in ("program","faculty","cluster")]
+        direct_excluded={(r["scope"],r["target"]) for r in direct if r["rule"]=="excluded"}
+        rules=[r for r in rules if (r["scope"],r["target"]) not in direct_excluded or r["rule"]=="excluded"]
+        seen={(r["scope"],r["target"],r["rule"]) for r in rules}
+        for r in direct:
+            key=(r["scope"],r["target"],r["rule"])
+            if key not in seen:rules.append(r);seen.add(key)
         # The AI academic profile only has program/faculty/cluster scopes;
         # do not discard explicitly requested divisions from the original.
         rules.extend(r for r in flags["eligibilityRules"] if r.get("scope") == "division")

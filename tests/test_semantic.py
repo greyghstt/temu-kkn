@@ -61,9 +61,62 @@ class SemanticTest(unittest.TestCase):
         self.assertTrue(recruitment_schedule_fact({"text":"Pendaftaran 26 Desember 2026 - 1 Januari 2027","quote":"Pendaftaran 26 Desember 2026 - 1 Januari 2027"}))
     def test_balance_routes_and_fallback(self):
         self.assertEqual(text_route("routerplus",1000),"routerplus")
-        self.assertEqual(text_route("routerplus",20000),"vansrouter")
+        self.assertEqual(text_route("routerplus",20000),"routerplus")
         self.assertEqual(text_route("routerplus",20000,"vansrouter:rate_limit"),"routerplus")
         self.assertEqual(text_route("routerplus",1000,"routerplus:timeout"),"vansrouter")
+    def test_location_does_not_publish_model_commentary_or_unsupported_province(self):
+        from semantic import anonymous_title
+        quote="Berlokasi di Provinsi Bali; desa, kecamatan, dan kabupaten tidak disebut"
+        p=validate({"location":dict(text=quote,ref="post:x",quote=quote)},{"post:x":quote})
+        self.assertEqual(p["location"]["text"],"Provinsi Bali")
+        p=validate({"location":dict(text="Jawa Tengah",ref="post:x",quote=quote)},{"post:x":quote})
+        self.assertIsNone(p["location"])
+        self.assertEqual(anonymous_title("Desa Menggala dan Desa Pemenang Barat, Kecamatan Pemenang, Kabupaten Lombok Utara, Nusa Tenggara Barat"),"KKN · Lombok Utara")
+
+    def test_quote_cannot_join_distinct_numeric_tokens(self):
+        p=validate({"schedule":[dict(text="Pendaftaran 12 Januari 2027",ref="post:x",quote="Pendaftaran 12 Januari 2027")]},{"post:x":"Pendaftaran 1-2 Januari 2027"})
+        self.assertEqual(p["schedule"],[])
+
+    def test_archive_snapshot_does_not_block_writer_or_change_mid_read(self):
+        import sqlite3
+        from semantic import source_context
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);(root/"vision").mkdir()
+            with sqlite3.connect(root/"vision/archive.sqlite") as db:
+                db.execute("CREATE TABLE pages(md)");db.execute("INSERT INTO pages VALUES('old')")
+            archive,*_=source_context(root)
+            with sqlite3.connect(root/"vision/archive.sqlite",timeout=.1) as db:db.execute("UPDATE pages SET md='new'")
+            self.assertEqual(archive.execute("SELECT md FROM pages").fetchone()[0],"old")
+            archive.close()
+
+    def test_scope_and_preference_require_real_evidence(self):
+        for quote,rule,scope,target,expected in (
+            ("Semua prodi klaster Agro boleh mendaftar","all","program",None,[]),
+            ("Anggota tim terdiri dari Klaster Agro","preferred","cluster","Agro",["mentioned"]),
+            ("Klaster Agro diutamakan","preferred","cluster","Agro",["preferred"]),
+            ("Terbuka untuk semua program studi","all","program",None,["all"]),
+        ):
+            result=validate({"eligibility":[dict(scope=scope,target=target,rule=rule,text=quote,ref="post:x",quote=quote)]},{"post:x":quote})
+            self.assertEqual([f["rule"] for f in result["eligibility"]],expected,quote)
+
+    def test_merged_profile_is_not_current_until_consolidated(self):
+        a=dict(id="a",title="Toba Nabasa",year=2027,period=2,province="Sumatera Utara",kind="recruitment",publishedAt="2026-12-01",semanticStatus="model")
+        b=dict(a,id="b",publishedAt="2026-12-02")
+        merged=merge_groups({"a":[a],"b":[b]})
+        self.assertEqual(merged["b"][0]["semanticStatus"],"provisional")
+
+    def test_legacy_import_does_not_overwrite_newer_record_or_retry(self):
+        from semantic import save_record,open_store
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            current=dict(schema=SCHEMA,fingerprint="current",profile={"name":None},model="test",time=20)
+            save_record(root,"id",current)
+            with open_store(root) as db:db.execute("INSERT INTO retries VALUES(?,?,?,?,?)",("id","fresh",1,99,"routerplus:timeout"))
+            save_record(root,"id",dict(current,fingerprint="old",time=10),legacy=True)
+            with open_store(root) as db:
+                self.assertEqual(db.execute("SELECT fingerprint FROM profiles WHERE team_id='id'").fetchone()[0],"current")
+                self.assertEqual(db.execute("SELECT fingerprint FROM retries WHERE team_id='id'").fetchone()[0],"fresh")
+
     def test_stale_snippet_cannot_override_current_archive(self):
         import sqlite3
         d="b"*64

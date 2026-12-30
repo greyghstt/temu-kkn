@@ -329,18 +329,24 @@ def _opencode_request(payload):
         data['route']={'provider':'routerplus','model':'deepseek-flash-1214'}
     return data
 
+_text_cooldowns={}
+
 def opencode_model(body,cfg):
     # Text-only routes; at most one alternative, no paid third provider.
-    from .opencode_bridge import ask
+    from .opencode_bridge import ask,provider_failure
+    import time
     last=None
     for provider in ("routerplus","vansrouter"):
+        if _text_cooldowns.get(provider,0)>time.monotonic():continue
         try:
             result=ask(POST_PROMPT,{"body":body[:25000]},effort="high",timeout=90,provider_id=provider)
             if set(result)-SCHEMA_KEYS-{"evidence"} or not isinstance(result.get("evidence"),dict):
                 raise ValueError("Invalid AI schema")
             return dict(result,_provider=provider)
-        except (RuntimeError,ValueError) as exc:
+        except (RuntimeError,ValueError,OSError) as exc:
             last=exc
+            if provider_failure(exc) in ("rate_limit","authentication"):
+                _text_cooldowns[provider]=time.monotonic()+900
     raise RuntimeError("Both permitted text routes unavailable") from last
 
 def vision_model(path):

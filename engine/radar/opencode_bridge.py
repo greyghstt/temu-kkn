@@ -28,7 +28,7 @@ def _jsonc(text):
             while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"): i += 1
             i += 2; continue
         out.append(c); i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+    return _strip_trailing_commas("".join(out))
 
 
 def _rewrite_refs(obj, home, config_dir):
@@ -146,31 +146,60 @@ def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), provider_id
             lines = _redact(err or out, secrets).strip().splitlines()
             detail = lines[-1][:240] if lines else "no output"
             raise RuntimeError(f"OpenCode failed ({proc.returncode}): {detail}")
-        texts, errors = [], []
-        for line in out.splitlines():
-            line = line.strip()
-            if not line: continue
-            try: event = json.loads(line)
-            except json.JSONDecodeError: continue
-            if not isinstance(event, dict): continue
-            if event.get("type") == "error":
-                error = event.get("error") or {}
-                errors.append(str(error.get("message") or error.get("type") or "error"))
-            if "tool" in event.get("type",""):
-                raise RuntimeError("Unexpected tool event")
-            part = event.get("part") or {}
-            if event.get("type") == "text" and isinstance(part, dict) and isinstance(part.get("text"), str):
-                texts.append(part["text"])
-        if errors and not texts:
-            raise RuntimeError("OpenCode error: " + _redact(errors[-1], secrets)[:240])
-        text = "".join(texts).strip()
-        if not text: raise RuntimeError("OpenCode returned no text")
-        if text.startswith("```"): text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
-        try: result = json.loads(text)
-        except json.JSONDecodeError:
-            match = re.search(r"\{.*\}", text, re.S)
-            if not match: raise RuntimeError("OpenCode returned non-JSON text") from None
-            try: result = json.loads(match.group(0))
-            except json.JSONDecodeError: raise RuntimeError("OpenCode returned invalid JSON") from None
-        if not isinstance(result, dict): raise ValueError("OpenCode result must be a JSON object")
+        return _response_events(out, secrets)
+
+
+def _strip_trailing_commas(text):
+    """Only remove structural trailing commas; never modify quoted content."""
+    pattern = r'"(?:\\.|[^"\\])*"|,(?=\s*[}\]])'
+    return re.sub(pattern, lambda m: "" if m.group(0)=="," else m.group(0), text, flags=re.S)
+
+
+def _parse_response(text):
+    """Accept one complete object, with harmless fencing/trailing commas only."""
+    text=text.strip()
+    if not text:raise RuntimeError("OpenCode returned no text")
+    fenced=re.fullmatch(r"[^{}\[\]`]*```(?:json)?\s*([\s\S]*?)\s*```\s*",text,re.I)
+    if fenced:text=fenced.group(1).strip()
+    def pairs(items):
+        result={}
+        for k,v in items:
+            if k in result:raise ValueError("duplicate JSON key")
+            result[k]=v
         return result
+    def bad_constant(value):raise ValueError("nonfinite JSON constant")
+    try:
+        result=json.loads(_strip_trailing_commas(text),object_pairs_hook=pairs,parse_constant=bad_constant)
+    except (ValueError,RecursionError):
+        raise RuntimeError("OpenCode returned invalid JSON") from None
+    if not isinstance(result,dict):raise ValueError("OpenCode result must be a JSON object")
+    return result
+
+
+def provider_failure(message):
+    """Classify only known provider signals; never persist raw provider errors."""
+    msg=str(message).casefold()
+    if re.search(r"\b429\b",msg) or any(x in msg for x in ("rate limit","quota","too many requests")):return "rate_limit"
+    if re.search(r"\b(?:401|403)\b",msg) or any(x in msg for x in ("unauthorized","invalid api key","authentication failed","forbidden")):return "authentication"
+    if "timed out" in msg or "timeout" in msg:return "timeout"
+    if "json" in msg:return "invalid_json"
+    return "provider_error"
+
+
+def _response_events(out,secrets):
+    texts=[]
+    for line in out.splitlines():
+        try:event=json.loads(line)
+        except json.JSONDecodeError:continue
+        if not isinstance(event,dict):continue
+        kind=event.get("type")
+        if not isinstance(kind,str):continue
+        if kind=="error":
+            error=event.get("error")
+            detail=(error.get("message") or error.get("type") or "error") if isinstance(error,dict) else "error"
+            raise RuntimeError("OpenCode error: "+_redact(detail,secrets)[:240])
+        if "tool" in kind:raise RuntimeError("Unexpected tool event")
+        part=event.get("part")
+        if kind=="text" and isinstance(part,dict) and isinstance(part.get("text"),str):
+            texts.append(part["text"])
+    return _parse_response("".join(texts))

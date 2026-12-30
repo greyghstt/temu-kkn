@@ -1,6 +1,6 @@
 # Pipeline data Temu KKN
 
-Keputusan aktif, 30 Desember 2026. Rincian pengambilan dan arsip terdapat pada PIPELINE.md di repo Radar.
+Keputusan aktif, 31 Desember 2026. Rincian pengambilan dan arsip terdapat pada PIPELINE.md di repo Radar.
 
 | Tahap | Sumber utama | Hasil dan gate |
 | --- | --- | --- |
@@ -25,4 +25,18 @@ healthz membagi kualitas menjadi fullProfiles, provisionalProfiles, identityOnly
 4. Rilis aman; jika gate gagal, rilis lama tetap aktif. Pengunduh dan pemrosesan tetap berjalan otomatis. Pemrosesan profil tertunda tidak boleh menghentikan jadwal rilis dan tidak boleh dianggap selesai.
 5. Tidak ada raw poster/PDF/transkrip, database privat, log, konfigurasi kredensial, atau data siswa pada repository publik.
 
-Pengukuran 30 Desember: fixture identik, Luna 16,2 detik dan DeepSeek 34,1 detik; keduanya menghasilkan identitas, dua jadwal, satu divisi, dua aturan prodi/klaster dan satu syarat valid. Routing memprioritaskan Luna untuk konteks >=10.000 karakter (uji satu fixture, bukan jaminan latensi), DeepSeek untuk teks pendek. Retry berganti provider dari percobaan aktual.
+Pengukuran 30 Desember: fixture identik, Luna 16,2 detik dan DeepSeek 34,1 detik; keduanya menghasilkan identitas, dua jadwal, satu divisi, dua aturan prodi/klaster dan satu syarat valid. Pengukuran lama ini hanya satu fixture, bukan aturan routing. DeepSeek High sekarang menjadi pilihan awal untuk semua teks; Luna menjadi alternatif jika hasil gagal atau provider terkena cooldown. Format fakta ringkas untuk konteks >=10.000 karakter dan Luna memakai batas informasi yang sama dengan format objek. Retry berganti provider dari percobaan aktual.
+
+
+## Audit shift-left 31 Desember 2026
+
+- Service analisis membaca `radar-semantic.sqlite`, snapshot privat atomik dari Radar, bukan database WAL aktif. SQLite backup, mode DELETE, quick_check, izin 0600. Salinan satu saja, diganti setelah siklus Radar. Worker tidak memperoleh izin tulis database asli; sumber guidebook/poster tetap berada pada root data yang sama. Bila snapshot gagal, versi sebelumnya dipertahankan.
+- Arsip halaman disalin konsisten ke SQLite in-memory dalam waktu terbatas; fingerprint dan isi prompt berasal dari satu snapshot, tanpa menahan lock baca terhadap writer pada database journal DELETE.
+- JSON transport menolak respons terpotong, key duplikat, NaN, objek jamak, dan event error setelah text; toleransi hanya fence dan trailing comma struktural, tanpa mengubah data di dalam string.
+- Model text utama DeepSeek High untuk semua panjang. Format alternatif ringkas mempertahankan batas field yang sama. Provider yang benar-benar mengembalikan rate-limit atau kegagalan autentikasi diberi cooldown persisten 15 menit. Provider sehat mengambil pekerjaan yang belum dikirim; bila keduanya cooldown, percobaan tidak bertambah. Provider vision tetap Luna, bukan DeepSeek text-only.
+- Bukti kutipan menggunakan batas token, termasuk angka. Prioritas tanpa kata pendukung diturunkan menjadi penyebutan, semua prodi dalam satu klaster tidak berarti seluruh prodi, dan pengecualian eksplisit dalam pengumuman terkini tidak boleh hilang akibat output model yang parsial.
+- Identitas hasil gabungan ditandai sementara sampai profil kanonik tersedia. Cache JSON lama hanya dapat diimpor jika record belum ada, tanpa menimpa hasil/retry yang lebih baru. Respons satu batch tidak boleh memuat ID asing atau duplikat.
+- Definisi fullProfiles: profil dengan cache yang sesuai sumber dan sudah diproses/tervalidasi. Bukan jaminan seluruh fakta di setiap dokumen berhasil diekstrak. Perubahan instruksi ringkas mengubah fingerprint; profil lama yang masih mempunyai bukti valid dipakai sementara, kemudian diproses ulang bertahap.
+- Jika perlu rollback, pulihkan unit service dan kode terkait; jangan menimpa database Radar maupun cache sumber dengan salinan lama. Snapshot adalah input turunan, bukan backup pemulihan dataset.
+
+- Rilis berkala menjalankan regresi unit web offline sebelum build, diikuti gate publikasi yang sudah ada. Tes browser khusus reflow/aksesibilitas memakai navigasi versi web aktif, tidak mengandalkan komponen preview yang sudah dihapus.
