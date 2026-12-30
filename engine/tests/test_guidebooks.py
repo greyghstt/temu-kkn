@@ -50,6 +50,23 @@ class Guidebooks(unittest.TestCase):
                 g.fetch(folder+'/',{},[])
             self.assertEqual(req.call_count,2)
 
+    def test_mobile_folder_url_is_canonicalized(self):
+        from unittest.mock import patch
+        mobile='https://drive.google.com/drive/u/0/mobile/folders/'+'a'*22
+        canonical='https://drive.google.com/drive/folders/'+'a'*22
+        seen=[]
+        def fake(url,file=None):
+            seen.append(url)
+            if url==canonical:
+                file.write_text('<tr data-id="'+('b'*22)+'"><span aria-label="Guidebook PDF"></span></tr>')
+                return None
+            if "drive.usercontent" in url:
+                file.write_bytes(b"%PDF-1.4\n"+b"x"*100+b"%%EOF");return None
+            raise AssertionError(url)
+        with patch.object(g,'request',fake):
+            g.fetch(mobile,{},[])
+        self.assertEqual(seen[0],canonical)
+
     def test_not_a_pdf(self):
         def fake(url,file):
             file.write_bytes(b'<html>'+b'X'*200)

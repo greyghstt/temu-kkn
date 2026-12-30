@@ -46,7 +46,7 @@ def _rewrite_refs(obj, home, config_dir):
     return obj
 
 
-def _load_provider():
+def _load_provider(provider_id="routerplus"):
     home = Path.home()
     base = Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config")) / "opencode"
     for name in ("opencode.json", "opencode.jsonc"):
@@ -55,9 +55,9 @@ def _load_provider():
         raw = path.read_text(encoding="utf-8")
         try: data = json.loads(raw)
         except json.JSONDecodeError: data = json.loads(_jsonc(raw))
-        prov = (data.get("providers") or {}).get("routerplus") or (data.get("provider") or {}).get("routerplus")
+        prov = (data.get("providers") or {}).get(provider_id) or (data.get("provider") or {}).get(provider_id)
         if isinstance(prov, dict): return _rewrite_refs(prov, home, path.parent)
-    raise RuntimeError("RouterPlus provider config not found")
+    raise RuntimeError("Requested provider config not found")
 
 
 def _secrets(obj, out):
@@ -81,11 +81,21 @@ def _redact(text, secrets):
     return re.sub(r"(?i)((?:api[_-]?key|token|secret|authorization)\s*[\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+", r"\1[redacted]", text)
 
 
-def ask(prompt, payload, *, effort=None):
+def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), probe_vision=False, provider_id="routerplus"):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string")
     if effort not in (None, "low", "medium", "high", "max"): raise ValueError("invalid effort")
-    provider = _load_provider()
+    if not isinstance(timeout,(int,float)) or not 1 <= timeout <= 600: raise ValueError("invalid timeout")
+    if provider_id not in ("routerplus","vansrouter"): raise ValueError("provider not allowed")
+    provider = _load_provider() if provider_id=="routerplus" else _load_provider(provider_id)
+    model_id="deepseek-flash-1214" if provider_id=="routerplus" else "gpt-6-luna"
+    if images:
+        model = (provider.get("models") or {}).get(model_id) or {}
+        cap = model.get("capabilities") or {}
+        if "image" not in cap.get("input", []):
+            if not probe_vision: raise RuntimeError("Configured RouterPlus model is text-only")
+            cap["input"] = [*cap.get("input", []), "image"]
+        if len(images)>4: raise ValueError("too many images")
     secrets = set(); _secrets(provider, secrets)
     try: payload_json = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     except (TypeError, ValueError): raise ValueError("payload must be JSON serializable") from None
@@ -99,13 +109,13 @@ def ask(prompt, payload, *, effort=None):
         for sub in (".local/share", ".cache", ".local/state"): (home / sub).mkdir(parents=True, exist_ok=True)
         config = {
             "$schema": "https://opencode.ai/config.json",
-            "providers": {"routerplus": provider},
+            "providers": {provider_id: provider},
             "permissions": [{"action": "*", "resource": "*", "effect": "deny"}] +
                            [{"action": a, "resource": "*", "effect": "deny"} for a in ACTIONS],
             "policies": [
                 {"action": "tool.use", "resource": "*", "effect": "deny"},
                 {"action": "provider.use", "resource": "*", "effect": "deny"},
-                {"action": "provider.use", "resource": "routerplus", "effect": "allow"},
+                {"action": "provider.use", "resource": provider_id, "effect": "allow"},
             ],
             "plugins": [], "mcp": {"servers": {}}, "update": "disable", "snapshots": False,
         }
@@ -118,10 +128,17 @@ def ask(prompt, payload, *, effort=None):
             "XDG_DATA_HOME": str(home / ".local/share"), "XDG_CACHE_HOME": str(home / ".cache"),
             "XDG_STATE_HOME": str(home / ".local/state"), "OPENCODE_LOG_LEVEL": "none", "NO_COLOR": "1",
         })
-        cmd = [opencode, "--standalone", "run", "--format", "json", "--model", MODEL if effort is None else MODEL.split("#")[0]+"#"+effort]
+        selected = (MODEL if effort is None else MODEL.split("#")[0]+"#"+effort) if provider_id=="routerplus" else "vansrouter/gpt-6-luna"
+        cmd = [opencode, "--standalone", "run", "--format", "json", "--model", selected]
+        for index, raw in enumerate(images):
+            if not isinstance(raw,bytes) or not 20 < len(raw) <= 8*1024*1024 or not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+                raise ValueError("invalid image attachment")
+            path=home / ("page-"+str(index)+(".png" if raw.startswith(b"\x89PNG") else ".jpg"))
+            path.write_bytes(raw)
+            cmd.extend(["--file",str(path)])
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=str(home), env=env, start_new_session=True)
-        try: out, err = proc.communicate(input=message, timeout=TIMEOUT)
+        try: out, err = proc.communicate(input=message, timeout=timeout)
         except subprocess.TimeoutExpired:
             try: os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError: pass

@@ -292,7 +292,7 @@ def _deadline_phrase(deadline, deadline_at, ctx):
     clock = _time_wib(deadline_at)
     if clock:
         return f"{date_text} · {clock} WIB"
-    return f"{date_text} · Jam belum diketahui"
+    return date_text
 
 
 def _due_text(item, state, ctx):
@@ -500,11 +500,7 @@ def _overview(item, state, ctx, switch_html, facts=None):
         theme_bodies = _fact_bodies(facts, "Tema")
         theme = theme_bodies[0] if theme_bodies else ""
     overview_rows = [("Tema", theme)] if theme else []
-    clusters = [_clean(c) for c in (get("clusters") or []) if c]
-    if not clusters:
-        clusters = [_clean(c) for c in (get("mentionedClusters") or []) if c]
-    if clusters:
-        overview_rows.append(("Klaster", ", ".join(clusters)))
+    # Academic eligibility belongs to its dedicated section, not duplicate composition labels.
     overview_dl = (
         '<dl class="overview-facts">'
         + "".join(
@@ -512,12 +508,11 @@ def _overview(item, state, ctx, switch_html, facts=None):
             for key, value in overview_rows
         )
         + "</dl>"
-    )
+    ) if overview_rows else ""
     profile_summary = _clean(get("profileSummary")).strip()
     if profile_summary and not _meaningful_fact_text("Profil", profile_summary):
         profile_summary = ""
-    if not profile_summary:
-        profile_summary = " ".join(_fact_bodies(facts, "Profil"))
+
     summary_html = (
         f'<p class="profile-summary">{_e(profile_summary)}</p>'
         if profile_summary
@@ -634,6 +629,8 @@ def _timeline_events(item, state):
         for e in events
         if e["at"] or (e["kind"], e["date"], e["endDate"], e["revised"]) not in timed
     ]
+    if state.get("deadline") and any(e["kind"]=="registration_close" and e["revised"] for e in events):
+        events=[e for e in events if e["kind"]!="registration_close" or e["date"]==state["deadline"]]
     order = {
         "registration_open": 0,
         "registration_close": 1,
@@ -681,7 +678,7 @@ def _event_time_html(event):
                 else ""
             )
             return f'<small class="timeline-time">{_e(clock)} WIB{_e(note)}</small>'
-    return '<small class="timeline-time">Jam belum diketahui</small>'
+    return ''
 
 
 def _timeline_section(item, state, ctx, facts):
@@ -882,7 +879,7 @@ def _eligibility_section(item, facts):
             f'<div class="elig-group elig-{rule_key}"><h3>{_e(GROUP_LABELS[rule_key])}</h3>'
             f'<ul class="elig-list">{"".join(rows)}</ul>{evidence_html}</div>'
         )
-    if mentioned:
+    if mentioned and not any(groups[k] for k in ("required","preferred","all","excluded")):
         parts.append(
             '<p class="elig-mentioned">Prodi disebut, bukan syarat: '
             + _e(", ".join(_clean(m) for m in mentioned))
@@ -926,16 +923,18 @@ def _berkas_section(facts):
 
 def _divisi_section(item, facts):
     roles = [_clean(r) for r in (item.get("roles") or []) if r]
-    divisi_facts = facts.get("Divisi") or []
+    profile = item.get("semanticProfile") or {}
+    divisions = profile.get("divisions") or []
     parts = []
-    if roles:
-        parts.append(
-            '<ul class="tags">'
-            + "".join(f"<li>{_e(role)}</li>" for role in roles)
-            + "</ul>"
-        )
-    if divisi_facts:
-        parts.append(_fact_list(divisi_facts))
+    if divisions:
+        for division in divisions:
+            name = division["name"]["text"]
+            duties = _fact_list(division.get("duties") or [])
+            reqs = _fact_list(division.get("requirements") or [])
+            body = (("<h4>Tugas</h4>" + duties) if duties else "") + (("<h4>Syarat divisi</h4>" + reqs) if reqs else "")
+            parts.append(f'<details class="division"><summary>{_e(name)}</summary>{body}</details>' if body else f'<div class="division division-name">{_e(name)}</div>')
+    elif roles:
+        parts.append('<ul class="tags">' + "".join(f"<li>{_e(role)}</li>" for role in roles) + "</ul>")
     return _section("divisi", "Divisi", "".join(parts))
 
 
@@ -1064,9 +1063,15 @@ def detail(item, ctx):
     state = _state(item, ctx)
     if state["active"] and callable(ctx.get("create_ics")):
         ctx["create_ics"](item)
-    facts = _facts(item)
+    semantic = item.get("semanticProfile")
+    facts = {}
+    if isinstance(semantic, dict):
+        for category, key in (("Syarat","requirements"),("Berkas","documents"),("Biaya","costs"),("Program kerja","programs")):
+            facts[category] = [{"text":x["text"]} for x in semantic.get(key, [])]
+    # Do not turn ungrouped guidebook snippets into applicant-facing claims.
+    # Preserve the raw source and link below, and show only typed profile facts.
     has_divisi = bool(
-        [r for r in (item.get("roles") or []) if r] or facts.get("Divisi")
+        [r for r in (item.get("roles") or []) if r] or (semantic or {}).get("divisions")
     )
     has_program = bool(
         facts.get("Program kerja")

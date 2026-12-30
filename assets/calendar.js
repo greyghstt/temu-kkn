@@ -215,7 +215,7 @@
     if (se.allDay) {
       const range = formatDateRange(ev);
       if (ev.scope === "campus") return range + " · agenda kampus";
-      return range + " · sepanjang hari (jam belum diumumkan)";
+      return range;
     }
     return (
       formatDate(ev.date) +
@@ -272,12 +272,7 @@
           "Status tim: " + (STATUS_LABELS[ev.status] || "Cek jadwal"),
         );
       if (ev.revised) desc.push("Jadwal berubah / perpanjangan.");
-      desc.push(
-        "Waktu: " +
-          (se.allDay
-            ? "Jam belum diumumkan"
-            : wibClock(se.start) + " WIB" + tzNote(ev.timezone)),
-      );
+      if (!se.allDay) desc.push("Waktu: " + wibClock(se.start) + " WIB" + tzNote(ev.timezone));
       desc.push(
         "Sumber: " + (SOURCE_LABELS[ev.source] || "Pengumuman publik"),
       );
@@ -365,9 +360,7 @@
     });
     const note = document.createElement("small");
     note.textContent =
-      (isAllDay(ev)
-        ? "Jam belum diketahui. "
-        : "") + "Perubahan jadwal tidak diperbarui otomatis.";
+      "Perubahan jadwal tidak diperbarui otomatis.";
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Tutup";

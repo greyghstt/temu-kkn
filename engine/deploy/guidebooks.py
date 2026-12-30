@@ -193,6 +193,13 @@ def fetch(url,known,trail):
                 raise Reject('redirect-loop')
             p=checked(url)
             trail.append(url)
+            if p.hostname=='drive.google.com':
+                mobile=re.fullmatch(r'/drive/(?:u/\d+/)?mobile/folders/([A-Za-z0-9_-]{15,100})/?',p.path)
+                if mobile:
+                    # Mobile redirects are publicly equivalent to the canonical folder URL.
+                    key=parse_qs(p.query).get('resourcekey',[''])[0]
+                    url='https://drive.google.com/drive/folders/'+mobile[1]+('?resourcekey='+key if re.fullmatch('[A-Za-z0-9_-]{1,128}',key) else '')
+                    continue
             if p.hostname=='drive.google.com' and re.fullmatch(r'/drive/(?:u/\d+/)?folders/[\w-]+/?',p.path):
                 nxt=request(url,f)
                 if nxt:

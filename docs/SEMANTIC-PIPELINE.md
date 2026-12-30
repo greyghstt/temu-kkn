@@ -1,0 +1,30 @@
+# Alur informasi tim, Rev 30 Desember 2026
+
+## Masalah dan keputusan
+
+Arsip teks dan kutipan tidak sama dengan profil tim. Versi sebelumnya memilih heading sebagai nama, menggabungkan kutipan Profil tanpa struktur, serta menggabungkan tugas dan syarat divisi. Cakupan ekstraksi teknis tidak membuktikan kualitas informasi. Perbaikan ini memisahkan sumber, analisis dan tampilan.
+
+## Alur operasional
+
+1. Radar menerima pengumuman dari kanal yang sudah diizinkan, menyimpan revisi dan analisis awal. Tidak mengubah akses akun atau sesi monitoring.
+2. Unduhan publik: klasifikasi tautan formulir/panduan, resolusi shortlink dengan validasi setiap redirect, normalisasi folder Drive mobile, verifikasi format dan hash PDF, deduplikasi file. Tautan yang perlu akses, 404, atau bukan PDF tetap dicatat; tidak melewati izin.
+3. Arsip dokumen: teks native PDF jika layak, RapidOCR Latin PP-OCRv5 untuk gambar, halaman visual bermasalah di-review dengan DeepSeek High via OpenCode. Teks lama tetap tersimpan dalam revision table; database dan Markdown di luar webroot. Vision bukan pengganti pengunduhan atau OCR seluruh corpus.
+4. Analisis identitas: GPT 6 Luna via VansRouter (ChatGPT plan, tanpa eskalasi berbayar) membaca pengumuman dan halaman relevan untuk nama, lokasi, dan jadwal. Identitas bukan sapaan/judul prodi; bukti harus cocok dengan sumber. Analisis profil lengkap memakai GPT 6 Luna dengan format JSON ringkas, dan DeepSeek High untuk retry/keluaran yang gagal pada gabungan pengumuman, konteks halaman, poster dan panduan, bukan kategori kutipan tercampur. Keluaran JSON berisi profil, tema, syarat umum, berkas, biaya, program, jadwal, ketentuan akademik, serta divisi dengan tugas dan syarat masing-masing.
+5. Penyimpanan: satu rekaman per tim+fingerprint sumber pada SQLite privat `data/semantic-profiles/profiles.sqlite`, tabel `identities`, `profiles`, `retries`. Referensi dan kutipan hanya untuk validasi internal; webroot tidak memuat file tersebut. Fingerprint mengikuti revisi pesan dan perubahan bukti dokumen; hasil usang tidak digunakan. Cache awal JSON dimigrasikan bila fingerprint cocok. Kegagalan dijadwalkan ulang dengan jeda; tidak mewajibkan semua sumber punya nilai.
+6. Build statis: baca hasil model yang cocok, gunakan fallback lokal terbatas (heading umum dan divisi yang jelas, bukan tumpukan kutipan mentah) selama proses model belum selesai. Jadwal efektif mengikuti tanggal pendaftaran; perpanjangan eksplisit yang sama menggantikan tenggat lama. Tanggal tanpa jam ditampilkan sebagai tanggal, status berlaku sampai akhir hari WIB. Tidak memakai tanggal wawancara sebagai tenggat. Tidak membuat nama tim atau status palsu.
+7. Publikasi atomik melalui build, snapshot SQLite privat dan gate HTML, privasi, kohort/alias, integritas. Kalender, pencarian, Atlas, detail dan simpan lokal memakai sumber data yang sama. Hasil model tidak memblokir build; versi lama tetap tersedia jika gate gagal.
+
+## Otomatisasi dan pemulihan
+
+- `grey-kkn-semantic.service` menjalankan tahap identitas dan profil secara berkala, pekerja inferensi terbatas, bukan subagent. Batas jumlah per siklus untuk menjaga VPS stabil, bukan batas biaya harian. Retry tetap tersimpan di SQLite.
+- `grey-kkn-vision-review.service` hanya memproses halaman visual terpilih yang telah diverifikasi hash-nya; konten asli tetap privat. Model tidak mendapatkan akses shell atau tools. Timeout terbatas dan retry.
+- `grey-kkn-web.timer` tetap membangun situs atomik; jangan mengubah WAHA, X, Telegram, atau layanan selain yang terkait.
+- Audit cakupan harus memisahkan jumlah dokumen, halaman terbaca, identitas valid, profil lengkap hasil inferensi, fallback lokal, data tidak diketahui, dan kegagalan. Jangan menyebut persentase selesai hanya berdasarkan jumlah OCR atau status service.
+
+## QA/QC
+
+Unit tests: nama palsu, quote binding, tanggal relatif yang memiliki konteks, extension, potongan divisi, privasi SQLite, folder Drive mobile, vision quality gate. Jalankan gates rilis dan Chromium/Firefox dengan viewport laptop 1366×768 dan mobile 390/320 px. Uji contoh Krida Kranggan pada sumber asli (nama, lokasi, pendaftaran 26–30 Desember, Sekretaris, DDD, Sponfunds, Medis, syarat umum terpisah). Pastikan tanggal tanpa jam tidak memiliki label jam tidak diketahui. Audit seluruh data, bukan satu halaman.
+
+## Batasan
+
+Ekstraksi bukan jaminan kebenaran seluruh isi sumber, model dapat menghilangkan rincian. Data yang tidak tersedia tidak ditebak. Pengumuman yang baru atau berubah memerlukan peninjauan ulang. Tautan privat memerlukan izin pemilik. Perbandingan model dilakukan dengan input yang sama; respons panjang Luna pernah tidak valid JSON, sehingga schema compact digunakan untuk profil dan schema ringkas untuk identitas, dengan DeepSeek High sebagai retry. DeepSeek High berhasil membaca gambar uji dan halaman panduan nyata. Kecepatan provider dapat berubah.

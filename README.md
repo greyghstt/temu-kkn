@@ -31,3 +31,7 @@ Gunakan sumber yang diizinkan. Pastikan detail pendaftaran pada tim bersangkutan
 Direktori 2027 menyediakan pencarian dan filter prodi/fakultas, profil, atlas, agenda acara dengan ekspor kalender opsional, serta shortlist lokal dengan catatan, checklist dan perbandingan. Pipeline menggunakan snapshot domain privat tervalidasi; rekaman mentah tidak menjadi indeks publik. Pipeline shift-left memeriksa semua halaman yang terbaca secara lokal, kemudian menambah bukti AI dalam batch. Cakupan lokal dan AI dibedakan; kutipan harus cocok dengan sumber dan tanggal yang tidak pasti tetap ditandai.
 
 Jalankan `./smoke.sh` untuk unit test dan build sintetis. Untuk uji browser, sediakan Playwright melalui `KKN_MODULES` dan jalankan `tests/browser/run.sh <site>`. Data fixture tidak menggambarkan data produksi.
+
+### Konsolidasi identitas dan profil
+
+Pengumuman dan dokumen diarsipkan sebagai sumber, lalu dianalisis menjadi profil terstruktur sebelum web dibuat. Lihat [alur konsolidasi](docs/SEMANTIC-PIPELINE.md), termasuk validasi sumber, jadwal perpanjangan, penyimpanan privat, review vision, dan retry model.

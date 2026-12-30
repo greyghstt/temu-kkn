@@ -105,7 +105,7 @@
       return;
     }
     const mapped = rows.filter(i => i.province).length;
-    el.textContent = mapped + " dari " + rows.length + " tim memiliki informasi provinsi. Berdasarkan pengumuman, bukan data resmi UGM.";
+    el.textContent = mapped === rows.length ? "" : (rows.length - mapped) + " tim belum memiliki lokasi provinsi.";
   }
 
   function renderLegend(totals, maxCount, selected) {

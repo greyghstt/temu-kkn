@@ -739,3 +739,26 @@ body[data-view="detail"] .paper.profile .anchor-target {
     flex: 1 1 100%;
   }
 }
+
+/* Semantic profile: readable groups rather than individual quote cards. */
+body[data-view="detail"] .paper.profile .fact-list {
+  display:block; list-style:disc; padding-left:1.25rem; margin:8px 0 14px;
+}
+body[data-view="detail"] .paper.profile .fact-list li {
+  padding:2px 0; border:0; background:transparent; border-radius:0; margin:0 0 5px;
+}
+body[data-view="detail"] .paper.profile .fact-list p { margin:0; }
+body[data-view="detail"] .paper.profile .division {
+  border-bottom:1px solid var(--line); padding:12px 0;
+}
+body[data-view="detail"] .paper.profile .division summary { cursor:pointer; font-weight:600; padding:3px 0; }
+body[data-view="detail"] .paper.profile .division h4 { margin:12px 0 0; font-size:14px; }
+body[data-view="detail"] .paper.profile .division-name { font-weight:600; }
+/* Keep the profile header compact and avoid duplicating its location/theme. */
+body[data-view="detail"] .paper.profile .profile-overview .profile-summary {
+  max-width:78ch; margin:16px 0 10px; line-height:1.65;
+}
+body[data-view="detail"] .paper.profile .overview-facts {
+  background:transparent; border:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  border-radius:0; padding:12px 0; margin:10px 0 12px;
+}

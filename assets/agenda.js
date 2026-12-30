@@ -799,17 +799,11 @@
       if (isRange(ev)) {
         timeText = clock
           ? (ev.kind === "registration_open" ? "Mulai " : "Hingga ") + clock
-          : "Jam belum diumumkan";
-      } else timeText = clock || "Jam belum diumumkan";
+          : "";
+      } else timeText = clock || "";
     }
-    fact(dl, "Waktu", timeText);
-    fact(
-      dl,
-      "Presisi",
-      ev.precision === "minute" && !isRange(ev)
-        ? "Tanggal dan jam"
-        : "Tanggal saja",
-    );
+    if (timeText) fact(dl, "Waktu", timeText);
+
     if (ev.scope === "team") {
       var team = document.createElement("span");
       var link = document.createElement("a");

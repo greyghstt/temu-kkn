@@ -256,3 +256,5 @@ body[data-view="atlas"] .atlasArchive #history { margin:0; border:0; border-radi
   .scheduleGroup span { font-size:12px; }
 }
 @media(max-width:380px) { .periodBlock { padding:10px; } .periodMonths { font-size:15px; } }
+body[data-view="atlas"] #metrics > div:first-child { padding-left:18px; }
+@media (max-width:700px) { body[data-view="atlas"] #metrics > div:first-child { padding-left:14px; } }

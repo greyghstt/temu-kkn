@@ -469,11 +469,19 @@ if __name__ == "__main__":
     urls = []
     raw_status = {}
     for i in data["items"]:
-        prepare(i)
-        raw_status[id(i)] = i.get("status")
         groups[i["latestId"]].append(i)
+    from semantic import apply as apply_semantic, source_context, merge_groups
+    sem_root = Path(args.db).resolve().parent
+    sem_context = source_context(sem_root)
     for group in groups.values():
         group.sort(key=lambda x: x["publishedAt"] or "", reverse=True)
+        apply_semantic(group, sem_root, sem_context)
+    groups = merge_groups(groups)
+    for group in groups.values():
+        for i in group:
+            prepare(i)
+            raw_status[id(i)] = i.get("status")
+    if sem_context[0]: sem_context[0].close()
     # Validate and write the private snapshot from prepared canonical + alias
     # items before any public output is created.
     if snapshot is not None:
@@ -589,6 +597,13 @@ if __name__ == "__main__":
         generatedAt=data["generatedAt"],
         sourceUpdatedAt=data["sourceUpdatedAt"],
         hash=sig.hexdigest()[:16],
+        quality=dict(
+            fullProfiles=sum(i.get("semanticStatus")=="model" for i in items),
+            identityOnly=sum(i.get("semanticStatus")=="identity" for i in items),
+            localFallback=sum(i.get("semanticStatus","local")=="local" for i in items),
+            unnamed=sum(i["title"].startswith("KKN · ") or i["title"]=="Nama tim belum diketahui" for i in items),
+            deadlineUnknown=sum(i.get("status")=="unknown" for i in items),
+        ),
     )
     for f in ["healthz", "release.json"]:
         (out / f).write_text(json.dumps(meta))

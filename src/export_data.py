@@ -735,8 +735,30 @@ def _dedup_events(events):
     )
 
 
+def _anchor_announcement(text, pub, kind):
+    if not pub or kind not in ("recruitment","extension","initiator"):return text
+    day=pub.date()
+    out=[]
+    for line in text.splitlines():
+        label,_=_line_kind(line)
+        if label in ("registration_open","registration_close"):
+            # Relative day only when used as the actual registration date.
+            relative=re.search(r"(?i)\b(?:hari ini|besok)\b",line)
+            if relative and not _date_exprs(line) and re.search(r"(?i)\b(?:hingga|sampai|ditutup|tutup|terakhir|deadline|batas|berakhir|diperpanjang|extended)\b",line):
+                target=day+timedelta(days=int(relative[0].lower()=="besok"))
+                line=line[:relative.start()]+target.isoformat()+line[relative.end():]
+            pattern=re.compile(rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}(?![a-z])(?!(?:\s+20\d{{2}}))",re.I)
+            def year(m):
+                month=_month_number(m[2]);candidates=[_safe_date(y,month,m[1]) for y in (day.year-1,day.year,day.year+1)]
+                candidates=[d for d in candidates if d and -45<=(d-day).days<=60]
+                return m[0]+" "+str(candidates[0].year) if len(candidates)==1 else m[0]
+            if not _date_exprs(line):line=pattern.sub(year,line)
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_schedule(text, now, pub, kind, facts=None):
-    raw = _parse_source_events(text, "announcement")
+    raw = _parse_source_events(_anchor_announcement(text, pub, kind), "announcement")
     for fact in facts or []:
         if not isinstance(fact, dict) or fact.get("topic") not in (None, "Jadwal"):
             continue
@@ -772,7 +794,13 @@ def parse_schedule(text, now, pub, kind, facts=None):
         else:
             extended = revised_announcement
             announcement_conflict = True
-    effective = extended or [e for e in closes if not e["revised"]]
+    if extended:
+        effective = extended
+    elif announcement_closes and not any(e["revised"] for e in announcement_closes):
+        direct_dates = {e["date"] for e in announcement_closes}
+        effective = [e for e in closes if not e["revised"] and e["date"] in direct_dates]
+    else:
+        effective = [e for e in closes if not e["revised"]]
     # Merge same-date closes from multiple sources; a verified time may fill a
     # date-only announcement, but conflicting times remain a conflict.
     by_date = {}
@@ -821,7 +849,7 @@ def parse_schedule(text, now, pub, kind, facts=None):
     elif dl < now.date() or (at and now >= at):
         status = "closed"
     else:
-        status = "open" if kind in ("recruitment", "extension", "initiator") else "verify"
+        status = "open" if kind in ("recruitment", "extension", "initiator") or (kind in ("unknown","correction") and announcement_closes) else "verify"
     starts = None
     open_events = list(opens)
     if extended:
@@ -992,7 +1020,7 @@ def geo(s):
                 "luar |selain |dari luar ", s[max(0, m.start() - 10) : m.start()], re.I
             ):
                 continue
-            return names[m[0].title() if m[0].title() in names else m[0].upper()]
+            return next((value for key,value in names.items() if key.casefold()==m[0].casefold()),None)
     return None
 
 
@@ -1135,6 +1163,9 @@ CONTACT_HEADING = re.compile(
 
 
 def is_known_name(title):
+    from semantic import BAD
+    if title and BAD.search(title):
+        return False
     if not title or title.startswith("KKN · ") or title == "Pengumuman KKN":
         return False
     if CONTACT_HEADING.search(literal(title)):
@@ -1161,6 +1192,9 @@ def clean_name(value):
         flags=re.I,
     )
     s = literal(s)
+    from semantic import BAD
+    if BAD.search(s):
+        return None
     if (
         3 <= len(s) <= 50
         and not is_generic_title(s)
@@ -1743,6 +1777,17 @@ def export(db_path):
                     latest["guideFacts"]=[f for f in prior["guideFacts"] if f.get("topic") in stable]
                     latest["guideAnalyzed"]=bool(latest["guideFacts"])
                     _apply_evidence_fields(latest)
+        # A repost without a date must not erase a current registration schedule.
+        # Use the most recent explicit announcement for this exact group. A later
+        # cancellation/closure always wins. Never use an interview date as a close.
+        if len(group) > 1 and latest.get("kind") in ("recruitment", "extension", "initiator"):
+            latest_direct = [e for e in latest.get("events", []) if e["kind"] == "registration_close" and e["source"] == "announcement"]
+            if not latest_direct and latest.get("kind") != "extension":
+                prior = next((x for x in group[1:] if x.get("kind") in ("closing","cancellation") or any(e["kind"] == "registration_close" and e["source"] == "announcement" for e in x.get("events",[]))),None)
+                if prior and prior.get("deadline") and prior.get("kind") not in ("closing","cancellation") and prior.get("status") != "verify":
+                    for k in ("deadline","deadlineAt","starts","daysLeft","status"):
+                        latest[k] = prior[k]
+                    latest["events"] = _dedup_events([e for e in prior.get("events",[]) if e["kind"].startswith("registration_")] + [e for e in latest.get("events",[]) if not e["kind"].startswith("registration_")])
         canonical_title = next(
             (x["title"] for x in group if is_known_name(x["title"])), latest["title"]
         )

@@ -64,6 +64,26 @@ def prepare(item):
     item['mentionedClusters'] = sorted(
         existing_clusters | set(flags.get('mentionedClusters') or [])
     )
+    semantic = item.get("semanticProfile")
+    if semantic and semantic.get("eligibility"):
+        rules = []
+        seen = set()
+        for f in semantic["eligibility"]:
+            key = (f["scope"], f["target"], f["rule"])
+            if key in seen: continue
+            seen.add(key)
+            rules.append(dict(scope=f["scope"],target=f["target"],rule=f["rule"],order=None,
+                evidence={"quote":f["quote"],"source":"announcement" if f["ref"].startswith("post:") else "guide","topic":"Prodi","page":None}))
+        item["eligibilityRules"] = rules
+        item["allPrograms"] = any(r["scope"]=="program" and r["target"] is None and r["rule"]=="all" for r in rules)
+        if item["allPrograms"]:
+            for r in rules:
+                if r["scope"]=="program" and r["rule"]=="required":r["rule"]="mentioned"
+        for key, rule in (("requiredPrograms","required"),("preferredPrograms","preferred"),("excludedPrograms","excluded"),("mentionedPrograms","mentioned")):
+            item[key]=sorted({r["target"] for r in rules if r["scope"]=="program" and r["rule"]==rule and r["target"]})
+        item["programs"]=sorted(set(item["requiredPrograms"]+item["preferredPrograms"])-set(item["excludedPrograms"]))
+        item["mentionedClusters"]=sorted({r["target"] for r in rules if r["scope"]=="cluster" and r["target"]})
+        programs=set(item["programs"])
     item['hasPoster'] = bool(item.get('posterFacts'))
     terms = [item.get(k) or '' for k in ('title','location','province','theme','region')]
     terms += list(item.get('roles') or []) + list(item.get('clusters') or [])
