@@ -53,6 +53,16 @@ class ScheduleRelaxationTest(unittest.TestCase):
         self.assertEqual(merged["b"][0]["status"],"closed")
         self.assertIsNone(merged["b"][0]["deadline"])
 
+    def test_same_form_and_specific_location_merge_missing_period(self):
+        from semantic import merge_groups
+        new={"id":"a","title":"Lentera Samparaja","year":2027,"period":2,"province":"Nusa Tenggara Barat","location":"Desa Buncu dan Desa Lamere, Kecamatan Sape","kind":"recruitment","publishedAt":"2026-12-21","applyUrl":"https://example.org/form","status":"closed"}
+        old=dict(new,id="b",period=None,publishedAt="2026-12-15")
+        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old)]})),1)
+        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,location="Desa lain")]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,period=4)]})),2)
+        latest=dict(old,id="c",publishedAt="2026-12-22")
+        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,period=4)],"c":[latest]})),2)
+
     def test_provider_alternation(self):
         self.assertEqual(retry_provider("vansrouter"),"vansrouter")
         self.assertEqual(retry_provider("vansrouter","vansrouter:timeout"),"routerplus")

@@ -380,8 +380,9 @@ def merge_groups(groups):
     """Collapse confirmed same team/year/period/location, retain post IDs.
 
     Same province plus distinct explicit team name and same known period is
-    sufficient identity. If period is missing, require shared guide or one
-    explicit extension and same province. Generic location labels never merge.
+    sufficient identity. If period is missing, require shared guide, explicit
+    extension, or identical application form and specific location. Distinct
+    known periods never merge. Generic location labels never merge.
     """
     buckets={}
     for group in groups.values():
@@ -402,10 +403,14 @@ def merge_groups(groups):
                 b=cluster[0][0]
                 p1,p2=a.get("period"),b.get("period")
                 same_period=p1 is not None and p1==p2
-                compatible=not (p1 is not None and p2 is not None and p1!=p2)
+                known_periods={g[0].get("period") for g in cluster if g[0].get("period") is not None}
+                compatible=p1 is None or not known_periods or known_periods=={p1}
+                same_form=bool(a.get("applyUrl") and a.get("applyUrl")==b.get("applyUrl")
+                               and a.get("location") and normalized(a["location"])==normalized(b.get("location") or "")
+                               and normalized(a["location"])!=normalized(a.get("province") or ""))
                 same_guide=bool(a.get("guideUrl") and a.get("guideUrl")==b.get("guideUrl"))
                 ext=bool(a.get("kind")=="extension" or b.get("kind")=="extension")
-                if same_period or (compatible and (same_guide or ext)):
+                if compatible and (same_period or same_guide or ext or same_form):
                     chosen=cluster;break
             if chosen is None:clusters.append([group])
             else:chosen.append(group)
