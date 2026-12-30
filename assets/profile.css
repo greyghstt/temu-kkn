@@ -762,3 +762,22 @@ body[data-view="detail"] .paper.profile .overview-facts {
   background:transparent; border:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line);
   border-radius:0; padding:12px 0; margin:10px 0 12px;
 }
+
+/* Consistent source rows: name, host and external action. */
+body[data-view="detail"] .paper.profile .source-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 9px;
+}
+body[data-view="detail"] .paper.profile .source-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+body[data-view="detail"] .paper.profile .source-host { display:block; }
+body[data-view="detail"] .paper.profile .source-arrow { flex: none; font-size: 17px; }

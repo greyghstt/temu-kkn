@@ -887,15 +887,9 @@
     }
     var eventLink = document.createElement("a");
     eventLink.href = "/tenggat/" + encodeURIComponent(ev.id) + "/";
+    eventLink.className = "event-page-link";
     eventLink.textContent = "Buka halaman acara";
     actions.append(eventLink);
-    var closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.textContent = "Tutup";
-    closeBtn.addEventListener("click", function () {
-      dialog.close();
-    });
-    actions.append(closeBtn);
     body.append(actions);
     dialog.append(head, body);
     if (typeof dialog.showModal === "function") dialog.showModal();

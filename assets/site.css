@@ -1994,3 +1994,44 @@ progress {
     scroll-behavior: auto !important;
   }
 }
+
+/* Results: an information hierarchy shared by list, grid and saved cards. */
+.team-card {
+  gap: 7px;
+  padding: 15px 17px 16px;
+  border-radius: 12px;
+}
+.team-card .card-head .team, .team-card .team-card-head .team {
+  font: 650 18px/1.35 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.team-card .card-head .save, .team-card .team-card-head .save {
+  margin: -6px -6px -4px 0;
+  border-radius: 9px;
+}
+.team-card .place { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.team-card .rowmeta, .team-card .team-meta { gap: 6px 8px; min-height: 25px; }
+.team-card .status { padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+.team-card .status-closed { background: var(--surface-subtle); color: var(--muted); }
+.team-card .status-unknown { background: var(--surface-subtle); color: var(--ink); }
+.team-card .status-future { background: var(--accent-soft); color: var(--accent); }
+.team-card .deadline { color: var(--ink); font-weight: 600; }
+.team-card .deadline.urgent { color: var(--urgent); }
+.team-card .meta-detail { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.team-card .elig, .team-card .eligibility {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.team-card .elig-row { display:flex; flex-wrap:wrap; align-items: baseline; gap: 2px 7px; }
+.team-card .elig-label { font-weight: 650; color: var(--ink); white-space: nowrap; }
+.team-card .elig-value { min-width:0; overflow-wrap:anywhere; }
+.team-card .elig-row:has(.elig-label) .elig-value { flex:1 1 150px; }
+@media (max-width: 480px) {
+  .team-card { padding: 13px 14px; gap: 6px; }
+  .team-card .card-head .team, .team-card .team-card-head .team { font-size: 17px; }
+}

@@ -116,20 +116,30 @@ def place(i):
     )
 
 
-def eligibility_summary(i):
-    parts = []
-    for key, label in (("requiredPrograms", "Wajib"), ("preferredPrograms", "Diutamakan"), ("excludedPrograms", "Tidak diterima")):
-        values = i.get(key) or []
-        if values:
-            parts.append(label + ": " + ", ".join(values[:2]) + (" +" + str(len(values)-2) if len(values)>2 else ""))
-    for r in i.get("eligibilityRules") or []:
-        if r.get("scope") in ("faculty", "cluster") and r.get("target") and r.get("rule") in ("required", "preferred", "excluded"):
-            parts.append({"required":"Wajib","preferred":"Diutamakan","excluded":"Tidak diterima"}[r["rule"]] + ": " + r["target"])
+def eligibility_rows(i):
+    rows = []
     if i.get("allPrograms"):
-        parts.append("Terbuka untuk semua prodi")
-    if not parts and any(r.get("rule") == "unknown" for r in i.get("eligibilityRules") or []):
-        parts.append("Tidak diketahui")
-    return " · ".join(parts) or "Belum disebut"
+        rows.append(("", "Terbuka untuk semua prodi"))
+    for rule, key, label in (("required","requiredPrograms","Wajib"),("preferred","preferredPrograms","Diutamakan"),("excluded","excludedPrograms","Tidak diterima")):
+        values = []
+        programs = list(dict.fromkeys(i.get(key) or []))
+        def brief(items):
+            return ", ".join(items[:2]) + (f" +{len(items)-2}" if len(items)>2 else "")
+        if programs:values.append(brief(programs))
+        for scope, prefix in (("cluster","Klaster"),("faculty","Fakultas")):
+            names=list(dict.fromkeys(re.sub(r"^(fakultas|klaster) ","",r["target"],flags=re.I) for r in i.get("eligibilityRules") or [] if r.get("rule")==rule and r.get("scope")==scope and r.get("target")))
+            if names:values.append(prefix+" "+(", ".join(names) if scope=="cluster" else brief(names)))
+        if values:rows.append((label, " · ".join(values)))
+    if not rows and i.get("mentionedPrograms"):
+        rows.append(("Prodi tertentu",brief(i["mentionedPrograms"])))
+    if not rows:rows.append(("", "Ketentuan prodi belum diketahui" if any(r.get("rule")=="unknown" for r in i.get("eligibilityRules") or []) else "Ketentuan prodi belum disebut"))
+    return rows
+
+def eligibility_summary(i):
+    return " · ".join((label+": " if label else "")+value for label,value in eligibility_rows(i))
+
+def card_eligibility(i):
+    return '<div class="eligibility">'+''.join('<div class="elig-row">'+(f'<span class="elig-label">{e(label)}</span>' if label else '')+f'<span class="elig-value">{e(value)}</span></div>' for label,value in eligibility_rows(i))+'</div>'
 
 
 def deadline_label(i):
@@ -154,11 +164,13 @@ def card(i):
     return (
         f'<article class="team-card" data-row="{e(i["id"])}" data-status="{e(st)}">'
         f'<div class="team-card-head"><a class="team" href="{href(i)}">{e(title)}</a>{save(i)}</div>'
-        f'<p class="team-meta"><span class="place">{icon("pin")}{e(place(i))}</span></p>'
+        f'<p class="place">{e(place(i))}</p>'
         f'<p class="team-meta"><span class="status status-{e(st)}">{e(labels.get(st, "Cek jadwal"))}</span>'
-        f'<span class="deadline">{e(deadline_label(i))}</span></p>'
-        f'<p class="eligibility">{e(eligibility_summary(i))}</p>'
-        f"</article>"
+        + (f'<span class="deadline">{e(deadline_label(i))}</span>' if deadline_label(i)!=labels.get(st,"Cek jadwal") else "")
+        + (f'<span class="meta-detail">Periode {e(i["period"])}</span>' if i.get("period") else "")
+        + ('<span class="meta-detail">Panduan</span>' if i.get("guideUrl") else "")
+        + "</p>"
+        + card_eligibility(i) + "</article>"
     )
 
 

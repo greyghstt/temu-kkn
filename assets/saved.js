@@ -397,7 +397,7 @@
     return "Belum ada informasi";
   };
   const deadlineCompare = (i) => {
-    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : "Belum ada informasi";
+    if (!i.deadline) return i.status === "unknown" ? "Cek jadwal" : i.status === "future" ? "Segera buka" : "Belum ada informasi";
     let s = fmt(i.deadline);
     if (i.deadlineAt) s += " · " + String(i.deadlineAt).slice(11, 16) + " WIB";
     return s;
@@ -532,7 +532,7 @@
       mk("span", "status status-" + (i.status || "unknown"), STATES[i.status] || "Cek jadwal"),
     );
     if (i.period) metaRow.append(mk("span", "", "Periode " + i.period));
-    const elig = mk("p", "elig", eligSummary(i));
+    const elig = renderEligibility(i, null);
     r.append(head, place, metaRow, elig);
     const stage = mk("select", "stage");
     for (const s of STAGES) stage.add(new Option(s, s));

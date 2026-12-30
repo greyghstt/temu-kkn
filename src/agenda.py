@@ -197,7 +197,7 @@ def _team_events(item):
         events = [
             e
             for e in events
-            if e["kind"] != "registration_close" or e["revised"]
+            if e["kind"] != "registration_close" or (e["date"] == deadline if _valid_date(deadline) else e["revised"])
         ]
     events.sort(
         key=lambda e: (

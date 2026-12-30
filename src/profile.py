@@ -266,7 +266,7 @@ def _state(item, ctx):
         key, label = "archive", "Arsip"
     elif raw == "open" and deadline:
         key, label = "open", labels.get("open", "Dibuka")
-    elif raw == "future" and starts:
+    elif raw == "future":
         key, label = "future", labels.get("future", "Segera buka")
     elif raw == "closed":
         key, label = "closed", labels.get("closed", "Ditutup")
@@ -1008,7 +1008,7 @@ def _sources_section(item, ctx, facts):
         host = _host(safe)
         links.append(
             f'<li><a href="{_e(safe)}" target="_blank" rel="noopener noreferrer nofollow">'
-            f'<span>{_e(label)}</span><span class="source-host">{_e(host)}</span> ↗</a></li>'
+            f'<span class="source-copy"><span>{_e(label)}</span><span class="source-host">{_e(host)}</span></span><span class="source-arrow" aria-hidden="true">↗</span></a></li>'
         )
 
     add_source(item.get("sourceUrl"), "Pengumuman asli")
@@ -1043,7 +1043,7 @@ def _sources_section(item, ctx, facts):
         if provenance_rows
         else ""
     )
-    auto = '<p class="auto">Periksa sumber asli sebelum mendaftar.</p>'
+    auto = ""
     history = _history(item, ctx)
     return _section(
         "sumber",

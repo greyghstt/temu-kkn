@@ -520,16 +520,18 @@ def _line_kind(line):
     )
     if re.search(r"\b(?:extended|extend|diperpanjang|perpanjangan)\b", de, re.I):
         return "registration_close", True
+    if re.search(r"\b(?:pendaftaran|registrasi|registration)\s*(?:dan|&|/)\s*(?:seleksi|screening|pengumpulan)\b", line, re.I):
+        return "registration_close", False
     if re.search(r"\b(?:wawancara|interview)\b", line, re.I):
         return "interview", False
     if re.search(
         r"\b(?:pengumuman\s+hasil|hasil\s+seleksi|pengumuman\s+seleksi|"
-        r"pengumuman\s+kelulusan|hasil\s+akhir|pengumuman|lolos\s+(?:berkas|final|seleksi))\b",
+        r"pengumuman\s+kelulusan|hasil\s+(?:akhir|final)|final\s+announcement|announcement\b|pengumuman|lolos\s+(?:berkas|final|seleksi))\b",
         line,
         re.I,
     ):
         return "results", False
-    if re.search(r"\b(?:pembekalan|briefing)\b", line, re.I):
+    if re.search(r"\b(?:pembekalan|briefing|first\s+gathering|gathering\s+pertama)\b", line, re.I):
         return "briefing", False
     if re.search(r"\b(?:penerjunan|deployment|pemberangkatan|pelaksanaan)\b", line, re.I):
         return "deployment", False
@@ -542,7 +544,7 @@ def _line_kind(line):
         return "screening", False
     if re.search(
         r"\b(?:pendaftaran|registrasi|registration|deadline|pengumpulan\s+berkas|"
-        r"open\s+recruitment|open\s+submission|penutupan\s+pendaftaran|"
+        r"open\s+recruitment|rekrutmen\s+terbuka|open\s+submission|penutupan\s+pendaftaran|"
         r"batas\s+(?:akhir\s+)?pendaftaran|ditutup|tutup|oprec)\b",
         line,
         re.I,
@@ -654,7 +656,7 @@ def _expr_events(kind, revised, expr, source):
 _INLINE_SCHEDULE_LABEL = re.compile(
     r"\b(?:pengumuman(?:\s+(?:lolos|hasil|seleksi|kelulusan))?(?:\s+(?:berkas|final|seleksi))?|"
     r"lolos\s+(?:berkas|final|seleksi)|wawancara|interview|"
-    r"seleksi\s+(?:berkas|administrasi)|pendaftaran|registrasi|registration|"
+    r"seleksi\s+(?:berkas|administrasi)|pendaftaran|registrasi|registration|rekrutmen\s+terbuka|open\s+recruitment|"
     r"pembekalan|briefing|penerjunan|pemberangkatan)\b", re.I
 )
 
@@ -689,6 +691,7 @@ def _parse_source_events(text, source):
             if part:
                 lines.extend(_split_schedule_line(part))
     events = []
+    explicit_revision = any(_line_kind(line)[1] and _date_exprs(line) for line in lines)
     pending_kind, pending_revised = None, False
     for idx, line in enumerate(lines):
         kind, revised = _line_kind(line)
@@ -712,7 +715,7 @@ def _parse_source_events(text, source):
                 kind, revised = pending_kind, pending_revised
         if kind is None:
             continue
-        if pending_kind == kind and pending_revised:
+        if pending_kind == kind and pending_revised and not explicit_revision:
             revised = True
         if kind == "registration_close":
             pending_kind, pending_revised = None, False
@@ -765,6 +768,7 @@ def _anchor_announcement(text, pub, kind):
     day=pub.date()
     out=[]
     for line in text.splitlines():
+        line = re.sub(r"~[^~\n]{1,60}~", "", line).replace("*", "").replace("_", "")
         label,_=_line_kind(line)
         if label in ("registration_open","registration_close"):
             # Relative day only when used as the actual registration date.
@@ -772,6 +776,7 @@ def _anchor_announcement(text, pub, kind):
             if relative and not _date_exprs(line) and re.search(r"(?i)\b(?:hingga|sampai|ditutup|tutup|terakhir|deadline|batas|berakhir|diperpanjang|extended)\b",line):
                 target=day+timedelta(days=int(relative[0].lower()=="besok"))
                 line=line[:relative.start()]+target.isoformat()+line[relative.end():]
+        if label:
             pattern=re.compile(rf"(?<!\d)(\d{{1,2}})\s+{MONTH_PAT}(?![a-z])(?!(?:\s+20\d{{2}}))",re.I)
             def year(m):
                 month=_month_number(m[2]);candidates=[_safe_date(y,month,m[1]) for y in (day.year-1,day.year,day.year+1)]
@@ -805,7 +810,16 @@ def parse_schedule(text, now, pub, kind, facts=None):
         raw.extend(_parse_source_events(text, source))
     closes = [e for e in raw if e["kind"] == "registration_close"]
     opens = [e for e in raw if e["kind"] == "registration_open"]
-    announcement_closes = [e for e in closes if e["source"] == "announcement"]
+    def plausible(e):
+        return not pub or -45 <= (date.fromisoformat(e["date"]) - pub.date()).days <= 60
+    # Clear out-of-window years can be a source typo; never auto-correct.
+    # A valid explicitly revised date can supersede an outlier; otherwise keep
+    # uncertainty and only infer closure from an elapsed downstream stage.
+    valid_closes = [e for e in closes if plausible(e)]
+    invalid_revised = any(e["revised"] and not plausible(e) for e in closes)
+    valid_revised = [e for e in valid_closes if e["revised"] and e["source"]=="announcement"]
+    candidates = valid_closes if valid_revised or not invalid_revised else closes
+    announcement_closes = [e for e in candidates if e["source"] == "announcement"]
     revised_announcement = [e for e in announcement_closes if e["revised"]]
     announcement_conflict = False
     extended = []
@@ -823,9 +837,9 @@ def parse_schedule(text, now, pub, kind, facts=None):
         effective = extended
     elif announcement_closes and not any(e["revised"] for e in announcement_closes):
         direct_dates = {e["date"] for e in announcement_closes}
-        effective = [e for e in closes if not e["revised"] and e["date"] in direct_dates]
+        effective = [e for e in candidates if not e["revised"] and e["date"] in direct_dates]
     else:
-        effective = [e for e in closes if not e["revised"]]
+        effective = [e for e in candidates if not e["revised"]]
     # Merge same-date closes from multiple sources; a verified time may fill a
     # date-only announcement, but conflicting times remain a conflict.
     by_date = {}
@@ -858,17 +872,33 @@ def parse_schedule(text, now, pub, kind, facts=None):
         dl = date.fromisoformat(chosen["date"])
         if chosen["at"]:
             at = datetime.fromisoformat(chosen["at"])
+    def elapsed(e):
+        if not plausible(e):return False
+        if e.get("at"):
+            return datetime.fromisoformat(e["at"]) <= now
+        return date.fromisoformat(e.get("endDate") or e["date"]) < now.date()
+    # Uncertain *exact* deadline need not imply uncertain *status*: if every
+    # credible candidate elapsed, or an explicit later selection phase already
+    # happened, registration is finished. Do not fabricate its exact deadline.
+    all_elapsed = bool(valid_closes) and all(elapsed(e) for e in valid_closes)
+    downstream = [e for e in raw if e["kind"] in ("interview","results")
+                  and plausible(e) and (not pub or date.fromisoformat(e["date"]) >= pub.date())]
+    stage_elapsed = (any(e["kind"]=="interview" and elapsed(e) for e in downstream)
+                     or len({e["date"] for e in downstream if e["kind"]=="results" and elapsed(e)})>=2)
+    post_registration_closed = (kind in ("recruitment","extension","initiator")
+                                and stage_elapsed and all(elapsed(e) for e in valid_closes)
+                                and not any(plausible(e) and not elapsed(e) for e in opens))
     if kind in ("cancellation", "closing"):
         status = "closed"
         at = None
     elif conflict:
-        status = "verify"
+        status = "closed" if (all_elapsed and not invalid_revised) or post_registration_closed else "verify"
         dl = None
         at = None
     elif not dl:
-        status = "unknown"
+        status = "closed" if post_registration_closed else "future" if kind=="recruitment" and re.search(r"(?i)\b(?:segera hadir|coming soon)\s*[:!–-]?\s*(?:open recruitment|rekrutmen|oprec)", text) else "unknown"
     elif pub and (dl - pub.date()).days > 60:
-        status = "verify"
+        status = "closed" if post_registration_closed else "verify"
         dl = None
         at = None
     elif dl < now.date() or (at and now >= at):
@@ -876,9 +906,9 @@ def parse_schedule(text, now, pub, kind, facts=None):
     else:
         status = "open" if kind in ("recruitment", "extension", "initiator") or (kind in ("unknown","correction") and announcement_closes) else "verify"
     starts = None
-    open_events = list(opens)
+    open_events = [e for e in opens if plausible(e)]
     if extended:
-        open_events = [e for e in opens if not e["revised"]]
+        open_events = [e for e in open_events if not e["revised"]]
     open_dates = sorted({e["date"] for e in open_events})
     if open_dates and not conflict and dl and (len(open_dates) == 1 or extended):
         candidate = date.fromisoformat(open_dates[0])
@@ -887,17 +917,17 @@ def parse_schedule(text, now, pub, kind, facts=None):
     # Build final event list: effective registration events plus other events.
     final = []
     if extended:
-        final.extend(e for e in raw if e["kind"] == "registration_close")
+        final.extend(e for e in raw if e["kind"] == "registration_close" and plausible(e))
         final.extend(
             dict(e, endDate=dl.isoformat()) if dl else e
             for e in open_events
             if e["kind"] == "registration_open"
         )
     elif conflict:
-        final.extend(merged_closes)
+        final.extend(e for e in merged_closes if plausible(e))
         final.extend(open_events)
     else:
-        final.extend(merged_closes)
+        final.extend(e for e in merged_closes if plausible(e))
         final.extend(open_events)
     final.extend(
         e
@@ -1807,7 +1837,7 @@ def export(db_path):
         # cancellation/closure always wins. Never use an interview date as a close.
         if len(group) > 1 and latest.get("kind") in ("recruitment", "extension", "initiator"):
             latest_direct = [e for e in latest.get("events", []) if e["kind"] == "registration_close" and e["source"] == "announcement"]
-            if not latest_direct and latest.get("kind") != "extension":
+            if not latest_direct and latest.get("kind") != "extension" and latest.get("status") not in ("closed","future"):
                 prior = next((x for x in group[1:] if x.get("kind") in ("closing","cancellation") or any(e["kind"] == "registration_close" and e["source"] == "announcement" for e in x.get("events",[]))),None)
                 if prior and prior.get("deadline") and prior.get("kind") not in ("closing","cancellation") and prior.get("status") != "verify":
                     for k in ("deadline","deadlineAt","starts","daysLeft","status"):
@@ -1853,7 +1883,7 @@ def export(db_path):
                     )
     items.sort(
         key=lambda i: (
-            {"open": 0, "unknown": 1, "verify": 2, "closed": 3}[i["status"]],
+            {"open": 0, "future": 1, "unknown": 2, "verify": 3, "closed": 4}[i["status"]],
             i["deadline"] or "9999",
         )
     )

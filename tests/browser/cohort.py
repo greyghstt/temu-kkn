@@ -30,7 +30,7 @@ for i in items:
     assert i["status"] in ["open", "future", "unknown", "closed"]
     assert (i["status"] == "open") == (root / "oprec" / (i["id"] + ".ics")).exists()
     if i["status"] == "future":
-        assert i["starts"]
+        assert i["starts"] or (i["kind"] == "recruitment" and not i["deadline"])
 for i in history:
     assert (root / "oprec" / i["id"] / "index.html").exists()
 print("cohort ok", dict(Counter(i["status"] for i in items)))

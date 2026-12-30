@@ -130,6 +130,15 @@ def validate(profile, sources):
         out["divisions"].append({"name":n,"duties":fs("duties",6,d),"requirements":fs("requirements",6,d)})
     return out
 
+def retry_provider(primary, reason=None):
+    """Alternate providers after a failed attempt; no third/paid provider."""
+    if not reason:return primary
+    previous=reason.split(":",1)[0]
+    if previous=="vansrouter":return "routerplus"
+    if previous=="routerplus":return "vansrouter"
+    # Legacy records lack provider metadata; first retry uses the alternate.
+    return "routerplus" if primary=="vansrouter" else "vansrouter"
+
 def open_store(root):
     path=root/DATABASE
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -408,7 +417,7 @@ def merge_groups(groups):
                 # registration range fills omission only for same team/period,
                 # never for a newer cancellation or ambiguous extension.
                 previous=next((g[0] for g in cluster[1:] if g[0].get("deadline") and g[0].get("status")!="verify"),None)
-                if previous and not latest.get("deadline") and latest.get("kind") in ("recruitment","initiator","unknown") and previous.get("kind") not in ("closing","cancellation"):
+                if previous and not latest.get("deadline") and latest.get("status") not in ("closed","future") and latest.get("kind") in ("recruitment","initiator","unknown") and previous.get("kind") not in ("closing","cancellation"):
                     for k in ("deadline","deadlineAt","starts","daysLeft","status","events"):latest[k]=previous.get(k)
                 if not latest.get("applyUrl") and latest.get("kind") not in ("closing","cancellation"):
                     source=next((g[0] for g in cluster[1:] if g[0].get("applyUrl")),None)

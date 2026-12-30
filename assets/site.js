@@ -813,37 +813,53 @@ function eligibilitySummary(i, target) {
     if (rel === "mentioned") return "Prodi tertentu: " + label;
     return label + " belum pasti";
   }
-  const parts = [];
-  if (e.req.length) parts.push("Wajib: " + shortList(e.req));
-  if (e.pref.length) parts.push("Diutamakan: " + shortList(e.pref));
-  for (const r of e.scoped) {
-    const label = r.scope === "faculty" ? "Fakultas" : r.scope === "cluster" ? "Klaster" : "";
-    if (label) parts.push(({required:"Wajib",preferred:"Diutamakan",excluded:"Tidak diterima"})[r.rule] + ": " + label + " " + r.target.replace(/^(fakultas|klaster) /i,""));
-  }
-  if (e.all) parts.push("Terbuka untuk semua");
-  if (e.exc.length) parts.push("Tidak diterima: " + shortList(e.exc));
-  if (e.unknown) parts.push("Tidak diketahui");
-  if (e.unspecified && !parts.length) parts.push("Belum disebut");
-  if (!parts.length && e.mentioned.length)
-    parts.push("Prodi tertentu: " + shortList(e.mentioned));
-  if (!parts.length) parts.push("Belum disebut");
-  return parts.join(" · ");
+  return eligibilityRows(i).map(([label, value]) => label ? label + ": " + value : value).join(" · ");
 }
+function eligibilityRows(i) {
+  const e = eligInfo(i), rows = [];
+  if (e.all) rows.push(["", "Terbuka untuk semua prodi"]);
+  for (const [rule, label, programs] of [
+    ["required","Wajib",e.req], ["preferred","Diutamakan",e.pref], ["excluded","Tidak diterima",e.exc]
+  ]) {
+    const values = [];
+    if (programs.length) values.push(shortList(programs));
+    for (const [scope, prefix] of [["cluster","Klaster"],["faculty","Fakultas"]]) {
+      const names = uniq(e.scoped.filter(r=>r.rule===rule && r.scope===scope).map(r=>r.target.replace(/^(fakultas|klaster) /i,"")));
+      if (names.length) values.push(prefix+" "+(scope==="cluster"?names.join(", "):shortList(names)));
+    }
+    if(values.length)rows.push([label,values.join(" · ")]);
+  }
+  if (!rows.length && e.mentioned.length) rows.push(["Prodi tertentu",shortList(e.mentioned)]);
+  if (!rows.length) rows.push(["",e.unknown?"Ketentuan prodi belum diketahui":"Ketentuan prodi belum disebut"]);
+  return rows;
+}
+function renderEligibility(i, target) {
+  const box = node("div","elig");
+  for (const [label,value] of target?[["",eligibilitySummary(i,target)]]:eligibilityRows(i)){
+    const row=node("div","elig-row");
+    if(label)row.append(node("span","elig-label",label));
+    row.append(node("span","elig-value",value));
+    box.append(row);
+  }
+  return box;
+}
+
 function deadlineText(i) {
   if (i.status === "open") {
-    if (i.daysLeft === 0) return "Hari ini";
-    if (i.daysLeft === 1) return "Besok";
-    return i.deadline ? day(i.deadline) : "Cek jadwal";
+    if (i.daysLeft === 0) return "Tenggat hari ini";
+    if (i.daysLeft === 1) return "Tenggat besok";
+    return i.deadline ? "Tenggat " + day(i.deadline) : "Cek jadwal";
   }
   if (i.status === "future")
     return i.starts ? "Mulai " + day(i.starts) : "Segera buka";
   if (i.status === "closed")
-    return i.deadline ? "Tutup " + day(i.deadline) : "Ditutup";
+    return i.deadline ? "Tenggat " + day(i.deadline) : "Ditutup";
   return states[i.status] || "Cek jadwal";
 }
 function entry(i) {
   const r = node("article", "entry team-card");
   r.dataset.row = i.id;
+  r.dataset.status = i.status || "unknown";
   const head = node("div", "card-head");
   const a = link(i.title || "Nama tim belum tersedia", path(i), "team");
   head.append(a, saveButton(i));
@@ -861,16 +877,16 @@ function entry(i) {
   const time = node(
     "span",
     i.status === "open" && typeof i.daysLeft === "number" && i.daysLeft < 2
-      ? "urgent"
-      : "",
+      ? "deadline urgent"
+      : "deadline",
     deadlineText(i),
   );
   const statusLabel = states[i.status] || "Cek jadwal";
   meta.append(node("span", "status status-" + i.status, statusLabel));
   if (time.textContent !== statusLabel) meta.append(time);
-  if (i.period) meta.append(node("span", "", "Periode " + i.period));
-  if (i.guideUrl) meta.append(node("span", "", "Panduan"));
-  const elig = node("p", "elig", eligibilitySummary(i, currentTarget));
+  if (i.period) meta.append(node("span", "meta-detail", "Periode " + i.period));
+  if (i.guideUrl) meta.append(node("span", "meta-detail", "Panduan"));
+  const elig = renderEligibility(i, currentTarget);
   r.append(head, place, meta, elig);
   if (saved) {
     const stage = node("select", "stage");
