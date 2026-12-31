@@ -61,3 +61,7 @@ Saat filter prodi aktif, urutan default kini memprioritaskan prodi spesifik (pro
 - CP dipindahkan ke baris aksi bersama Daftar/Panduan asli/Simpan/Bagikan dengan garis pembatas, tanpa bagian terpisah, tanpa nama, dan tombol terpisah per klaster atau `Tim`/`Tim N`. `data.json.contacts` hanya `{role, wa}`.
 - Staging 1.838 halaman/1.812 tautan error nol; 305 kontak/186 tim; unit 171 (170 lulus, 1 dilewati); privasi 0; seluruh browser Chromium/Firefox termasuk axe/contacts lulus. Produksi rilis `20270101-012404-d89ffcfbe6bb37e2` (hash `d89ffcfbe6bb37e2`): HTTPS byte-for-byte, header, path privat 404, audit 0 kebocoran, dan seluruh browser live lulus.
 - Commit publik `c4842bb`; `./smoke.sh` lulus; GitHub Actions run `53016325080` sukses.
+
+## CP rata kanan di baris aksi - 1 Januari 2027
+
+- Grup CP didorong ke tepi kanan baris aksi dengan garis pembatas; test `contacts.cjs` memeriksa perataan kanan. Build `8fc18d0e718cd229` lulus gate; produksi `20270101-015232-0945ba41c9360af0` (hash `0945ba41c9360af0`) lolos HTTPS byte-for-byte, privasi, dan browser live Chromium/Firefox termasuk axe. Commit `9d24174`/publik `5594f45`; Actions run `53020340096` sukses.
