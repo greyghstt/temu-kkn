@@ -9,6 +9,7 @@ sys.path.insert(0,str(PROJECT/'engine' if (PROJECT/'engine/radar').is_dir() else
 from export_data import export
 from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider,bind_inputs,text_route,source_context
 from radar.opencode_bridge import ask,provider_failure,LUNA_MODEL
+from profile_copy import PROFILE_COPY_INSTRUCTION
 
 def export_with_retry(db_path):
     """WAL may be unavailable briefly during concurrent source refresh.
@@ -173,6 +174,7 @@ def main():
             # Compact arrays reduce output tokens and invalid JSON on the alternate.
             compact=not args.identity_only and (provider=="vansrouter" or sum(len(v) for entry in payload for v in entry["sources"].values())>=10000)
             if compact:prompt=COMPACT_INSTRUCTION
+            if not args.identity_only:prompt+=PROFILE_COPY_INSTRUCTION
             result=ask(prompt,payload,effort=args.effort,timeout=150 if args.identity_only else 240,provider_id=provider)
             profiles=decode_profiles(result,{uid for uid,_,_ in batch})
             for uid,g,sources in batch:

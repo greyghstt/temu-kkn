@@ -60,3 +60,7 @@ Antarmuka 31 Desember: filter biaya, bagian biaya, dan baris biaya dalam perband
 ### Luna High (31 Desember 2026)
 
 DeepSeek tetap diutamakan untuk analisis teks; GPT-6 Luna melalui VansRouter menggunakan reasoning High untuk fallback dan tugas vision. Mode tersebut diteruskan ke provider ChatGPT Plan dan diverifikasi melalui uji teks serta gambar. Catatan model baru menyertakan `#high`; profil lama tetap valid dan diproses kembali hanya jika sumber berubah atau perlu koreksi. Tidak ada fallback otomatis ke provider berbayar lain.
+
+### Bahasa profil dan normalisasi (31 Desember 2026)
+
+Nama divisi adalah label, bukan kalimat; tugas dan syarat dikelompokkan di bawah label tersebut. Program kerja berisi bidang atau kegiatan spesifik, tanpa awalan kalimat yang berulang. `src/profile_copy.py` menormalkan teks saat validasi, proyeksi dan tampilan, termasuk cache lama; ref dan kutipan asli tetap. Hanya nama divisi yang sama setelah normalisasi ringan dapat digabung, tanpa menyatukan divisi berbeda berdasarkan kategori pencarian. Instruksi format diberikan kepada kedua model untuk permintaan baru. Perubahan format tidak membatalkan fingerprint sumber maupun memicu analisis ulang massal. Tes unit menggunakan fixture sintetis untuk pembungkus nama, deduplikasi, ketentuan negatif dan bukti yang tetap utuh.

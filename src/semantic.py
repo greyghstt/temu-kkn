@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 from pathlib import Path
+from profile_copy import division_label, format_divisions, format_facts
 
 SCHEMA = 1
 CACHE = "semantic-profiles"
@@ -203,13 +204,16 @@ def validate(profile, sources):
         if rule=="all" and (x["scope"]!="program" or target is not None):continue
         out["eligibility"].append(dict(f,scope=x["scope"],target=target,rule=rule))
     out["divisions"]=[]
-    seen=set()
     for d in (profile.get("divisions",[]) if isinstance(profile.get("divisions"),list) else [])[:12]:
         if not isinstance(d,dict): continue
         n=fact(d.get("name"),100,3)
-        if not n or normalized(n["text"]) in seen:continue
-        seen.add(normalized(n["text"]))
+        if not n:continue
+        n["text"]=division_label(n["text"])
+        if not n["text"]:continue
         out["divisions"].append({"name":n,"duties":fs("duties",6,d),"requirements":fs("requirements",6,d)})
+    out["divisions"]=format_divisions(out["divisions"])
+    for key in ("programs","requirements","documents"):
+        out[key]=format_facts(key,out[key])
     return out
 
 def retry_provider(primary, reason=None):
@@ -380,6 +384,9 @@ def apply(group, root, context=None, canonical=False, *, identity_context=None):
     if p and p.get("location"):
         loc=clean_location_label(p["location"]["text"]) or loc
     if p:
+        p["divisions"]=format_divisions(p.get("divisions"))
+        for field in ("programs","requirements","documents"):
+            p[field]=format_facts(field,p.get(field))
         def tokens(text):return set(re.findall(r"[a-z0-9]{3,}",str(text or "").casefold()))
         location_tokens=tokens(loc)
         theme_tokens=tokens((p.get("theme") or {}).get("text"))
@@ -681,6 +688,7 @@ def merge_groups(groups):
             latest["semanticProfile"]=p
             if p.get("summary"):latest["profileSummary"]=" ".join(f["text"].rstrip(".")+"." for f in p["summary"])
             if p.get("theme"):latest["theme"]=p["theme"]["text"]
+            if p.get("programs"):latest["programPlans"]=[f["text"] for f in format_facts("programs",p["programs"])]
         if not confirmed_name(latest):
             named=next((i["title"] for i in merged if confirmed_name(i)),None)
             if named:latest["title"]=named

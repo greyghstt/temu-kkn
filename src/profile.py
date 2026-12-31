@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from export_data import ALIASES, scrub
+from profile_copy import format_divisions, format_facts
 
 WIB = timezone(timedelta(hours=7))
 SOURCE_PRIORITY = {"announcement": 0, "guide": 1, "poster": 2}
@@ -871,7 +872,7 @@ def _berkas_section(facts):
 def _divisi_section(item, facts):
     roles = [_clean(r) for r in (item.get("roles") or []) if r]
     profile = item.get("semanticProfile") or {}
-    divisions = profile.get("divisions") or []
+    divisions = format_divisions(profile.get("divisions"))
     parts = []
     needed = list(dict.fromkeys(r.get("target") for r in item.get("eligibilityRules") or []
         if r.get("scope") == "division" and r.get("rule") in ("required", "preferred") and r.get("target")))
@@ -887,27 +888,16 @@ def _divisi_section(item, facts):
             parts.append(f'<details class="division"><summary>{_e(name)}</summary>{body}</details>' if body else f'<div class="division division-name">{_e(name)}</div>')
     elif roles:
         parts.append('<ul class="tags">' + "".join(f"<li>{_e(role)}</li>" for role in roles) + "</ul>")
-    return _section("divisi", "Divisi", "".join(parts))
+    return _section("divisi", "Divisi", "".join(parts)) if parts else ""
 
 
 def _program_section(item, facts):
-    plan_facts = facts.get("Program kerja") or []
-    plans = []
-    for plan in item.get("programPlans") or []:
-        cleaned = _clean(plan).strip()
-        if cleaned and _meaningful_fact_text("Program kerja", cleaned):
-            plans.append(cleaned)
-    if not plan_facts and not plans:
-        return ""
-    if plan_facts:
-        body = _fact_list(plan_facts)
-    else:
-        body = (
-            '<ul class="fact-list">'
-            + "".join(f"<li><p>{_e(plan)}</p></li>" for plan in plans)
-            + "</ul>"
-        )
-    return _section("program", "Program kerja", body)
+    source = facts.get("Program kerja") or [
+        {"text": plan} for plan in item.get("programPlans") or []
+    ]
+    plans = format_facts("programs", source)
+    plans = [fact for fact in plans if _meaningful_fact_text("Program kerja", fact["text"])]
+    return _section("program", "Program kerja", _fact_list(plans)) if plans else ""
 
 
 def _history(item, ctx):
@@ -1019,21 +1009,12 @@ def detail(item, ctx):
     facts = {}
     if isinstance(semantic, dict):
         for category, key in (("Syarat","requirements"),("Berkas","documents"),("Program kerja","programs")):
-            facts[category] = [{"text":x["text"]} for x in semantic.get(key, [])]
+            facts[category] = format_facts(key, semantic.get(key, []))
     # Do not turn ungrouped guidebook snippets into applicant-facing claims.
     # Preserve the raw source and link below, and show only typed profile facts.
-    has_divisi = bool(
-        [r for r in (item.get("roles") or []) if r] or (semantic or {}).get("divisions") or any(r.get("scope") == "division" and r.get("rule") in ("required", "preferred") for r in item.get("eligibilityRules") or [])
-    )
-    has_program = bool(
-        facts.get("Program kerja")
-        or [
-            p
-            for p in (item.get("programPlans") or [])
-            if _meaningful_fact_text("Program kerja", p)
-        ]
-    )
-    switch_html = _switch(has_divisi, has_program)
+    divisi = _divisi_section(item, facts)
+    program = _program_section(item, facts)
+    switch_html = _switch(bool(divisi), bool(program))
     overview = _overview(item, state, ctx, switch_html, facts)
     timeline = _timeline_section(item, state, ctx, facts)
     syarat_facts = facts.get("Syarat") or []
@@ -1055,8 +1036,6 @@ def detail(item, ctx):
     syarat = _section("syarat", "Syarat", syarat_body)
     berkas = _berkas_section(facts)
     prodi = _eligibility_section(item, facts)
-    divisi = _divisi_section(item, facts) if has_divisi else ""
-    program = _program_section(item, facts)
     body = _clean(item.get("body")).replace("*", "").strip()
     asli_body = (
         f'<div class="original">{_e(body)}</div>'

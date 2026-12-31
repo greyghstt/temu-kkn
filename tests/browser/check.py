@@ -3,6 +3,9 @@
 import sys, json, pathlib, collections, re
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, unquote
+from html import unescape
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "src"))
+from profile_copy import division_label, program_label, copy_key
 
 
 class Scan(HTMLParser):
@@ -78,6 +81,17 @@ for page in allpages:
         s.errors.append("whatsapp-markup")
     if 'class="rank"' in html or "Ringkasan otomatis, bukan situs resmi UGM." in html:
         s.errors.append("obsolete-copy")
+    # Check typed profile sections only, never rewrite source quotations.
+    division_section = re.search(r'<section id="divisi">(.+?)</section>', html, re.S)
+    if division_section:
+        names = [unescape(n) for n in re.findall(r'<(?:details class="division"><summary|div class="division division-name")>([^<]+)', division_section[1])]
+        if any(division_label(n) != n for n in names) or len(set(map(copy_key, names))) != len(names):
+            s.errors.append("division-copy")
+    program_section = re.search(r'<section id="program">(.+?)</section>', html, re.S)
+    if program_section:
+        names = [unescape(n) for n in re.findall(r'<li><p>([^<]+)</p></li>', program_section[1])]
+        if any(program_label(n) != n for n in names) or len(set(map(copy_key, names))) != len(names):
+            s.errors.append("program-copy")
     s.close()
     if len(s.ids) != len(set(s.ids)):
         s.errors.append("duplicate-id")
