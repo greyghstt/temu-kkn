@@ -56,3 +56,7 @@ Nomor urutan hasil ekstraksi atau daftar biasa bukan peringkat prioritas. Simpan
 - Regresi: Amerta Lincara vs Marga Amerta, Samosir, nama berbeda, periode/provinsi/kabupaten berbeda, kandidat ambigu, sumber tanpa nama, dan status terbaru. Tes dijalankan sebelum build dan rilis.
 
 Antarmuka 31 Desember: filter biaya, bagian biaya, dan baris biaya dalam perbandingan dihapus. Berkas pendaftaran tetap tersedia. Fakta biaya dalam data terstruktur tetap disimpan agar tidak kehilangan informasi sumber; penghapusan dari UI bukan pernyataan bahwa KKN gratis.
+
+### Luna High (31 Desember 2026)
+
+DeepSeek tetap diutamakan untuk analisis teks; GPT-6 Luna melalui VansRouter menggunakan reasoning High untuk fallback dan tugas vision. Mode tersebut diteruskan ke provider ChatGPT Plan dan diverifikasi melalui uji teks serta gambar. Catatan model baru menyertakan `#high`; profil lama tetap valid dan diproses kembali hanya jika sumber berubah atau perlu koreksi. Tidak ada fallback otomatis ke provider berbayar lain.

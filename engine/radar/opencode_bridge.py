@@ -1,8 +1,9 @@
 """Tool-free single-call bridge to installed OpenCode v2.6.7."""
-import json, os, re, shutil, signal, subprocess, tempfile
+import copy, json, os, re, shutil, signal, subprocess, tempfile
 from pathlib import Path
 
 MODEL = "routerplus/deepseek-flash-1214#max"
+LUNA_MODEL = "vansrouter/gpt-6-luna#high"
 TIMEOUT = 120
 ACTIONS = ("read", "edit", "glob", "grep", "shell", "subagent", "skill", "question",
            "webfetch", "websearch", "generate_image", "external_directory", "execute")
@@ -86,6 +87,21 @@ def _payload_json(payload):
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _model_config(provider_id, provider, effort):
+    if provider_id == "routerplus":
+        return (MODEL if effort is None else MODEL.split("#")[0]+"#"+effort), provider
+    # Luna handles text fallback and vision. Request high explicitly using
+    # only the isolated per-call config; global OpenCode remains unchanged.
+    provider=copy.deepcopy(provider)
+    model=provider["models"]["gpt-6-luna"]
+    model.setdefault("capabilities",{})["reasoning"]={"supported":True,"effort":["high"]}
+    model.setdefault("body",{})["reasoning_effort"]="high"
+    variants=[v for v in (model.get("variants") or []) if v.get("id")!="high"]
+    variants.append({"id":"high","body":{"reasoning_effort":"high"}})
+    model["variants"]=variants
+    return LUNA_MODEL,provider
+
+
 def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), provider_id="routerplus"):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("prompt must be a non-empty string")
@@ -93,6 +109,7 @@ def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), provider_id
     if not isinstance(timeout,(int,float)) or not 1 <= timeout <= 600: raise ValueError("invalid timeout")
     if provider_id not in ("routerplus","vansrouter"): raise ValueError("provider not allowed")
     provider = _load_provider() if provider_id=="routerplus" else _load_provider(provider_id)
+    selected,provider=_model_config(provider_id,provider,effort)
     model_id="deepseek-flash-1214" if provider_id=="routerplus" else "gpt-6-luna"
     if images:
         model = (provider.get("models") or {}).get(model_id) or {}
@@ -132,7 +149,6 @@ def ask(prompt, payload, *, effort=None, timeout=TIMEOUT, images=(), provider_id
             "XDG_DATA_HOME": str(home / ".local/share"), "XDG_CACHE_HOME": str(home / ".cache"),
             "XDG_STATE_HOME": str(home / ".local/state"), "OPENCODE_LOG_LEVEL": "none", "NO_COLOR": "1",
         })
-        selected = (MODEL if effort is None else MODEL.split("#")[0]+"#"+effort) if provider_id=="routerplus" else "vansrouter/gpt-6-luna"
         cmd = [opencode, "--standalone", "run", "--format", "json", "--model", selected]
         for index, raw in enumerate(images):
             if not isinstance(raw,bytes) or not 20 < len(raw) <= 8*1024*1024 or not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):

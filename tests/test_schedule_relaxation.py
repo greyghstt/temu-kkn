@@ -102,5 +102,5 @@ class ScheduleRelaxationTest(unittest.TestCase):
             self.assertEqual(calls,["vansrouter","routerplus","vansrouter"])
             with open_store(root) as c:
                 self.assertEqual(c.execute("select count(*) from retries").fetchone()[0],0)
-                self.assertEqual(c.execute("select model from identities").fetchone()[0],"vansrouter/gpt-6-luna")
+                self.assertEqual(c.execute("select model from identities").fetchone()[0],"vansrouter/gpt-6-luna#high")
 if __name__=="__main__":unittest.main()

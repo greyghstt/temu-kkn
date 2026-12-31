@@ -8,7 +8,7 @@ sys.path.insert(0,str(PROJECT/'src'))
 sys.path.insert(0,str(PROJECT/'engine' if (PROJECT/'engine/radar').is_dir() else Path.home()/'projects/grey-kkn-radar'))
 from export_data import export
 from semantic import CACHE,SCHEMA,INSTRUCTION,cached,fingerprint,load_sources,read_json,validate,open_store,save_record,COMPACT_INSTRUCTION,expand_compact,apply as apply_semantic,merge_groups,retry_provider,bind_inputs,text_route,source_context
-from radar.opencode_bridge import ask,provider_failure
+from radar.opencode_bridge import ask,provider_failure,LUNA_MODEL
 
 def export_with_retry(db_path):
     """WAL may be unavailable briefly during concurrent source refresh.
@@ -183,7 +183,7 @@ def main():
                 # Rich documents with only identity are not a complete profile.
                 if not args.identity_only and not substantive and sum(len(v) for v in sources.values())>1000:
                     continue
-                record={'schema':SCHEMA,'fingerprint':fingerprint(g),'profile':p,'model':('routerplus/deepseek-flash-1214#'+args.effort if provider=='routerplus' else 'vansrouter/gpt-6-luna'),'time':int(time.time())}
+                record={'schema':SCHEMA,'fingerprint':fingerprint(g),'profile':p,'model':('routerplus/deepseek-flash-1214#'+args.effort if provider=='routerplus' else LUNA_MODEL),'time':int(time.time())}
                 if args.output_cache:
                     fd,tmp=tempfile.mkstemp(dir=cache,prefix='.profile-')
                     with os.fdopen(fd,'w') as file:json.dump(record,file,ensure_ascii=False)

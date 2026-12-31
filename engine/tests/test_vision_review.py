@@ -7,6 +7,7 @@ class VisionReviewTest(unittest.TestCase):
         self.assertFalse(needs_review("pdf","Jadwal 1 Desember","Poppler/native"))
         self.assertTrue(needs_review("poster","teks","DeepSeek/RouterPlus-high-vision"))
         self.assertFalse(needs_review("poster","teks","VansRouter/gpt-6-luna-vision"))
+        self.assertFalse(needs_review("poster","teks","VansRouter/gpt-6-luna-vision#high"))
     def test_sanity(self):
         self.assertFalse(acceptable("Pendafataran wajib mahasiswa aktif universitas","unrelated invented stuff"))
         self.assertTrue(acceptable("Pendaftaran wajib mahasiswa aktif universitas","Pendaftaran wajib mahasiswa aktif universitas"))

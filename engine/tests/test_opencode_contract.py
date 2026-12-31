@@ -24,3 +24,14 @@ class ContractTest(unittest.TestCase):
         events=[{"type":"text","part":{"text":"{\"a\":1}"}},{"type":"error","error":{"message":"429 rate limit"}}]
         with self.assertRaisesRegex(RuntimeError,"429"):
             bridge._response_events("\n".join(map(json.dumps,events)),set())
+
+    def test_luna_high_contract_preserves_vision_and_global_config(self):
+        p={"models":{"gpt-6-luna":{"capabilities":{"input":["text","image"]}}}}
+        selected,config=bridge._model_config("vansrouter",p,"low")
+        self.assertEqual(selected,"vansrouter/gpt-6-luna#high")
+        model=config["models"]["gpt-6-luna"]
+        self.assertEqual(model["body"]["reasoning_effort"],"high")
+        self.assertEqual(model["variants"],[{"id":"high","body":{"reasoning_effort":"high"}}])
+        self.assertIn("image",model["capabilities"]["input"])
+        self.assertNotIn("body",p["models"]["gpt-6-luna"])
+        self.assertEqual(bridge._model_config("routerplus",p,"max"),("routerplus/deepseek-flash-1214#max",p))
