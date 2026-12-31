@@ -48,3 +48,9 @@ Rebuild timer 12.57-13.00 WIB juga sukses dan mempromosikan `20261231-125623-9b0
 ## Prioritas urutan filter prodi - 31 Desember 2026
 
 Saat filter prodi aktif, urutan default kini memprioritaskan prodi spesifik (prodi wajib/diutamakan/disebut) di atas klaster/fakultas, lalu klaster spesifik terbuka, lalu terbuka untuk semua prodi/klaster; status dan tenggat menjadi pemecah seri. Pilihan urutan eksplisit tetap dihormati dan berlaku di Beranda serta Tersimpan. Kode publik `3d556e2`; rilis `20261231-171224-3febeada12a2b34d` (hash `3febeada12a2b34d`) terverifikasi HTTPS byte-for-byte dan browser Chromium/Firefox lulus.
+
+## Tombol narahubung/CP - 31 Desember 2026
+
+- `src/contacts.py` mengekstrak narahubung/CP eksplisit tim 2027 dan memvalidasi payload; `src/profile.py` merender bagian Narahubung dengan tombol WhatsApp; `tests/browser/publiccheck.py` hanya mengizinkan `data.json.contacts`, sedangkan `tests/browser/cohort.py` memeriksa jumlah/bentuk tombol dan ketiadaan kontak pada tim tanpa CP. Badan pengumuman tetap disamarkan dan nomor tidak ditampilkan di teks terlihat.
+- Staging: 305 kontak pada 186 tim (301 nomor unik); 171 unit test (170 lulus, 1 dilewati); 1.836 halaman/1.819 tautan error nol; privasi 0 temuan; Chromium/Firefox termasuk axe dan `contacts.cjs` lulus. Produksi: rilis `20261231-204755-5ee5b713094d4e19` (hash `5ee5b713094d4e19`) terverifikasi HTTPS byte-for-byte, header benar, path privat 404, browser live lulus.
+- Commit publik `58e2e5c` dan `3abaedf`; `./smoke.sh` lulus; GitHub Actions run `52975710119` dan `52977868040` sukses.
