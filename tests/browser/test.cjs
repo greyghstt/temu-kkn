@@ -28,7 +28,7 @@ const baseURL = process.argv[2];
         }
       }
       await p.goto("/?status=all");
-      await p.locator("#list .team").first().waitFor();
+      await p.locator('#statuses button[data-status="all"][aria-pressed="true"]').waitFor();
       await check("home");
       await p.click("#toggle");
       await p.locator("#filters[open]").waitFor();
