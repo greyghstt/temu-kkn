@@ -532,6 +532,17 @@ function relationDetail(i, target) {
   return {rule:"other"};
 }
 function relation(i,target) { return relationDetail(i,target).rule; }
+function programRank(i,target) {
+  const d=relationDetail(i,target), r=d.rule;
+  if(r==="required") return d.scope==="program" ? 0 : 3;
+  if(r==="preferred") return d.scope==="program" ? 1 : 4;
+  if(r==="mentioned") return 2;
+  if(r==="all") return d.scope!=="program" && d.target ? 5 : 6;
+  if(r==="unspecified") return 7;
+  if(r==="unknown") return 8;
+  if(r==="excluded") return 9;
+  return 10;
+}
 function explicitlyNamed(i,target) {
   const e=eligInfo(i), names=[...e.req,...e.pref,...e.exc,...e.mentioned];
   return target ? names.some(p=>progMatch(p,target)) : names.length>0;
@@ -1033,21 +1044,12 @@ function render() {
     rows.sort((a, b) =>
       String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")),
     );
-  else if (v.sort === "relevance" && v.prodi) {
+  else if (v.sort === "deadline") rows.sort(defaultCompare);
+  else if (v.prodi && (!v.sort || v.sort === "relevance")) {
     const target = resolveProgram(v.prodi);
-    const rank = {
-      required: 0,
-      preferred: 1,
-      all: 2,
-      mentioned: 3,
-      unspecified: 4,
-      unknown: 5,
-      excluded: 6,
-      other: 7,
-    };
     rows.sort(
       (a, b) =>
-        (rank[relation(a, target)] ?? 9) - (rank[relation(b, target)] ?? 9) ||
+        programRank(a, target) - programRank(b, target) ||
         defaultCompare(a, b),
     );
   } else rows.sort(defaultCompare);

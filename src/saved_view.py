@@ -48,7 +48,7 @@ def render(ctx):
  </div>
  <div id="compare" class="comparison"></div>
  <section id="matches" class="saved-matches">
-  <div class="sort"><b id="count" aria-live="polite">Tim tersimpan</b><label>Urutkan <select id="sort" aria-label="Urutkan"><option value="">Tenggat terdekat</option><option value="new">Terbaru</option><option value="name">Nama A–Z</option></select></label></div>
+  <div class="sort"><b id="count" aria-live="polite">Tim tersimpan</b><label>Urutkan <select id="sort" aria-label="Urutkan"><option value="">Paling relevan</option><option value="relevance">Kecocokan prodi</option><option value="deadline">Tenggat terdekat</option><option value="new">Terbaru</option><option value="name">Nama A–Z</option></select></label></div>
   <div id="list" class="saved-grid"></div>
   <button type="button" id="more" hidden>Tampilkan lagi</button>
  </section>

@@ -337,7 +337,7 @@ def directory_home():
 <div id="chips"></div>
 <div id="compare"></div>
 <section id="matches" class="matches">
- <div class="sort"><b id="count" aria-live="polite">{count_text}</b><label>Urutkan <select id="sort" aria-label="Urutkan"><option value="">Tenggat terdekat</option><option value="relevance">Kecocokan prodi</option><option value="new">Terbaru</option><option value="name">Nama A–Z</option></select></label></div>
+ <div class="sort"><b id="count" aria-live="polite">{count_text}</b><label>Urutkan <select id="sort" aria-label="Urutkan"><option value="">Paling relevan</option><option value="relevance">Kecocokan prodi</option><option value="deadline">Tenggat terdekat</option><option value="new">Terbaru</option><option value="name">Nama A–Z</option></select></label></div>
  <div id="list" class="results-grid">{cards}</div>
  <button type="button" id="more" hidden>Tampilkan lagi</button>
 </section>

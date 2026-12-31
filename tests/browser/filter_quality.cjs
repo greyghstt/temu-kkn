@@ -18,6 +18,16 @@ const pw=require((process.env.KKN_MODULES||process.env.HOME+"/projects/grey-port
    assert.equal(Object.entries(tabCounts).filter(([s])=>s!=="all").reduce((n,[,v])=>n+v,0),programCount);
    assert.equal(tabCounts.all,programCount);
    assert.equal(await p.locator("#list .elig-value").filter({hasText:/belum disebut|tidak diketahui|belum pasti|dikecualikan/i}).count(),0);
+   const rankInfo=await p.evaluate(()=>({
+     best:Math.min(...items.filter(i=>matches(i,{prodi:"ELINS"})).map(i=>programRank(i,resolveProgram("ELINS")))),
+     seq:Array.from(document.querySelectorAll("#list .entry")).map(e=>programRank(items.find(i=>i.id===e.dataset.row),resolveProgram("ELINS"))),
+   }));
+   assert.equal(rankInfo.seq[0],rankInfo.best,"default prodi filter starts with the best programme match");
+   assert(rankInfo.seq.every((v,n)=>!n||rankInfo.seq[n-1]<=v),"programme-specific matches sort before cluster and open-to-all");
+   await p.selectOption("#sort","deadline");
+   await p.waitForFunction(()=>location.search.includes("sort=deadline"));
+   await p.selectOption("#sort","");
+   await p.waitForFunction(()=>!location.search.includes("sort="));
    await load("prodi=ELINS&faculty=Farmasi");
    assert.equal(await count(),0,"incompatible programme/faculty");
    await load("prodi=ELINS&degree=D4");
