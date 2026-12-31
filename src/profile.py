@@ -320,7 +320,7 @@ def _due_text(item, state, ctx):
             parts.append("Tenggat " + _deadline_phrase(deadline, deadline_at, ctx))
         return " · ".join(parts) if parts else ("Pengumuman " + _day(item["publishedAt"], ctx) + " · Jadwal belum diumumkan" if item.get("publishedAt") else "Jadwal pendaftaran belum diumumkan")
     if key == "contact":
-        return "Periksa ketersediaan melalui narahubung di pengumuman."
+        return "Tenggat pendaftaran belum diumumkan." if item.get("applyUrl") else "Periksa ketersediaan melalui narahubung di pengumuman."
     if key == "info":
         return "Belum ada informasi pendaftaran dalam pengumuman ini."
     if key == "closed":

@@ -29,7 +29,7 @@ def name_ok(s):
 def clean_location_label(value):
     """Drop model commentary, not geographic information."""
     text=str(value or "").strip().rstrip(" ,;.")
-    text=re.sub(r"(?i)^(?:berlokasi di|lokasi(?: penerjunan)?\s*[:：]|terletak di)\s*","",text)
+    text=re.sub(r"(?i)^(?:(?:tim )?mengusung lokasi di|berlokasi di|lokasi(?: penerjunan)?\s*[:：]|terletak di)\s*","",text)
     text=re.sub(r"(?i)\s*[;.]\s*(?=[^;.]*(?:tidak (?:disebut|diketahui|tercantum)|belum (?:diketahui|disebut)))[^;.]+$","",text).strip(" ,;.")
     if re.search(r"(?i)^(?:lokasi\s+)?(?:belum diketahui|tidak disebut|tidak diketahui|belum disebut)",text):return None
     return text or None
@@ -167,7 +167,7 @@ def validate(profile, sources):
     for k,limit in (("name",70),("location",160),("theme",320)):
         out[k]=fact(profile.get(k),limit)
     if out["location"]:
-        from export_data import geo
+        from geography import location_province as geo
         loc=clean_location_label(out["location"]["text"])
         if not loc or (geo(loc) and geo(loc)!=geo(out["location"]["quote"])):out["location"]=None
         else:out["location"]["text"]=loc
@@ -185,24 +185,47 @@ def validate(profile, sources):
         if target is not None and (not isinstance(target,str) or len(target)>130):continue
         if target is None and x.get("rule")!="all":continue
         from export_data import CATALOG
-        if x["scope"]=="program" and target:
-            entry=next((e for e in CATALOG if normalized(target) in {normalized(n) for n in [e["name"],*e.get("aliases",[])]}),None)
-            if not entry or not any(normalized(n) in normalized(f["quote"]) for n in [entry["name"],*entry.get("aliases",[])]) :continue
-            target=entry["name"]
-        elif target and normalized(target) not in normalized(f["quote"]):continue
+        from eligibility import FACULTY_ALIASES, CLUSTERS
+        scope=x["scope"]
+        if target:
+            key=normalized(target)
+            clusters={normalized(n):n for n in CLUSTERS}
+            cluster_key=normalized(re.sub(r"(?i)^kl[au]ster\s+","",target))
+            faculties={normalized(n):n for n in {e["faculty"] for e in CATALOG}}
+            faculties.update({normalized(a):n for a,n in FACULTY_ALIASES.items() if normalized(n) in faculties})
+            faculty_key=normalized(re.sub(r"(?i)^fakultas\s+","",target))
+            entries=[e for e in CATALOG if key in {normalized(n) for n in [e["name"],*e.get("aliases",[])]}]
+            # Validate the type before projection. Repair wrong scopes only
+            # for independently recognizable exact catalogue names/aliases.
+            if scope=="cluster" and cluster_key in clusters:
+                target=clusters[cluster_key]
+                if normalized(target) not in normalized(f["quote"]):continue
+            elif scope=="faculty" and faculty_key in faculties:
+                target=faculties[faculty_key]
+                if faculty_key not in normalized(f["quote"]) and normalized(target) not in normalized(f["quote"]):continue
+            elif len(entries)==1:
+                entry=entries[0]
+                if not any(normalized(n) in normalized(f["quote"]) for n in [entry["name"],*entry.get("aliases",[])]):continue
+                scope,target="program",entry["name"]
+            else:
+                # A faculty name mislabelled as a cluster needs faculty
+                # context in the quote; do not infer from broad sectors.
+                if scope!="cluster" or faculty_key not in faculties or not re.search(r"(?i)\bfakultas\b",f["quote"]):continue
+                scope,target="faculty",faculties[faculty_key]
+                if faculty_key not in normalized(f["quote"]) and normalized(target) not in normalized(f["quote"]):continue
         # Exact target alone does not prove a mandatory restriction.
         quote=f["quote"]
         rule=x["rule"]
         if rule=="required" and not re.search(r"(?i)\b(?:wajib|khusus|hanya|terbatas|harus|syarat mutlak)\b",quote):rule="mentioned"
         if rule=="excluded":
             from eligibility import exclusion_supported
-            if not exclusion_supported(quote,x["scope"],target,CATALOG):continue
+            if not exclusion_supported(quote,scope,target,CATALOG):continue
         if rule=="preferred" and not re.search(r"(?i)\b(?:diutamakan|diprioritaskan|prioritas|preferensi|nilai tambah|lebih disukai)\b",quote):rule="mentioned"
         if rule=="all" and not re.search(r"(?i)\b(?:semua|seluruh|lintas|all majors)\b",quote):continue
         if rule=="all" and (re.search(r"(?i)\b(?:klaster|fakultas)\b",quote) or not re.search(r"(?i)\b(?:(?:semua|seluruh|lintas)\s+(?:prodi|program studi|jurusan)|all majors|prodi lain (?:boleh|dapat))\b",quote)):continue
         # Scope of an all-programs claim must be explicit, not a cluster-specific statement.
-        if rule=="all" and (x["scope"]!="program" or target is not None):continue
-        out["eligibility"].append(dict(f,scope=x["scope"],target=target,rule=rule))
+        if rule=="all" and (scope!="program" or target is not None):continue
+        out["eligibility"].append(dict(f,scope=scope,target=target,rule=rule))
     out["divisions"]=[]
     for d in (profile.get("divisions",[]) if isinstance(profile.get("divisions"),list) else [])[:12]:
         if not isinstance(d,dict): continue
@@ -403,12 +426,15 @@ def apply(group, root, context=None, canonical=False, *, identity_context=None):
                 if words and not any(len(words&tokens(x["text"]))/max(1,len(words))>.7 for x in relevant):
                     if not re.search(r"(?i)lokasi penerjunan sudah pasti|anggota sudah terdiri",fact["text"]):relevant.append(fact)
         p["summary"]=relevant[:4]
+    from geography import location_province, destination_hint
+    if not loc:
+        loc=destination_hint([i.get("body") or "" for i in group])
     title=title or anonymous_title(loc)
     for i in group:
         i["title"]=title
         if loc:
             i["location"]=loc
-            prov=geo(loc) or i.get("province")
+            prov=location_province(loc) or i.get("province")
             if prov:i["province"]=prov;i["region"]=REGION.get(prov)
         i["semanticProfile"]=p
         i["semanticStatus"]="model" if ai_ready else ("provisional" if provisional else ("identity" if ident else "local"))

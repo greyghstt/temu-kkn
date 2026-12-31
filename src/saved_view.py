@@ -59,17 +59,18 @@ def render(ctx):
   <div class="scroll">
    <fieldset class="filter-group"><legend>Akademik</legend>
     {option("faculty", "Fakultas atau sekolah", [x["faculty"] for x in CATALOG])}
-    {option("cluster", "Klaster", [v for i in items for v in i["clusters"]])}
+    {option("cluster", "Klaster", ["Agro", "Medika", "Saintek", "Soshum"])}
     {option("degree", "Jenjang", ["S1", "D4"])}
    </fieldset>
    <fieldset class="filter-group" id="eligibility"><legend>Ketentuan prodi</legend>
     <label class="tick"><input type="checkbox" name="eligibility" value="required"> Wajib</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="preferred"> Diutamakan</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="all"> Terbuka untuk semua</label>
+    <label class="tick"><input type="checkbox" name="eligibility" value="mentioned"> Disebut, tanpa ketentuan jelas</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="unspecified"> Belum disebut</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="unknown"> Tidak diketahui</label>
     <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Tidak diterima</label>
-    <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
+    <label class="tick"><input type="checkbox" id="exact"> Hanya prodi yang disebut secara langsung</label>
    </fieldset>
    <fieldset class="filter-group"><legend>Periode</legend>
     {option("period", "Periode", [str(i["period"]) for i in items if i["period"]])}

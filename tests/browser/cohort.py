@@ -16,6 +16,8 @@ items = read("data.json")["items"]
 history = read("history.json")
 provinces = {i["name"] for i in read("provinces.json")}
 counts = Counter(i["latestId"] for i in history)
+catalog = json.loads((Path(__file__).resolve().parents[2] / "assets/catalog.json").read_text())
+valid_targets = {"program":{p["name"] for p in catalog},"faculty":{p["faculty"] for p in catalog},"cluster":{"Agro","Medika","Saintek","Soshum"}}
 assert len(history) == meta["total"] == len(set(i["id"] for i in history))
 assert len(counts) == meta["entries"] == len(items) > 0
 assert sum(i["status"] == "open" for i in items) == meta["open"]
@@ -30,6 +32,9 @@ for i in items:
     assert i["status"] in ["open", "future", "unknown", "closed", "contact", "info"]
     assert (i["status"] == "open") == (root / "oprec" / (i["id"] + ".ics")).exists()
     assert all(r.get("order") is None for r in i.get("eligibilityRules", []))
+    for r in i.get("eligibilityRules", []):
+        if r["scope"] in valid_targets and r.get("target"):
+            assert r["target"] in valid_targets[r["scope"]], (i["id"],r["scope"],r["target"])
     if i["status"] in ("contact","info"):
         assert not i["deadline"]
     if i["status"] == "future":

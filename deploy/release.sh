@@ -24,6 +24,16 @@ TMP="$BASE/releases/.tmp-$STAMP"
 trap 'if [[ -n "$TMP" && -d "$TMP" && "$TMP" == "$BASE"/releases/* && "$(readlink -f "$BASE/current" || true)" != "$(readlink -f "$TMP")" ]]; then rm -rf -- "$TMP"; fi' EXIT
 SNAP="$BASE/private/.tmp-$STAMP.sqlite"
 trap 'if [[ -n "$TMP" && -d "$TMP" && "$TMP" == "$BASE"/releases/* && "$(readlink -f "$BASE/current" || true)" != "$(readlink -f "$TMP")" ]]; then rm -rf -- "$TMP"; fi; rm -f -- "$SNAP"' EXIT
+# Cheap offline regression gate before spending time building or publishing.
+NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
+if [[ -z "$NODE_BIN" ]]; then
+    NODE_BIN="$(ls -1 "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | sort -V | tail -1 || true)"
+fi
+if [[ -z "$NODE_BIN" || ! -x "$NODE_BIN" ]]; then
+    echo "Node.js diperlukan untuk gate predikat filter" >&2
+    exit 1
+fi
+(cd "$PROJECT" && python3 -B -m unittest discover -s tests && "$NODE_BIN" tests/filter_logic.cjs)
 python3 "$PROJECT/src/build_site.py" --db "$DB" --out "$TMP" --snapshot "$SNAP"
 python3 - "$SNAP" <<'PYTHON'
 import sqlite3, sys

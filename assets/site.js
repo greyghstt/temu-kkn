@@ -419,7 +419,7 @@ function eligInfo(i) {
     all,
     unknown,
     unspecified,
-    scoped: rules.filter(r => r && r.scope !== "program" && r.target && ["required","preferred","excluded"].includes(r.rule)),
+    scoped: rules.filter(r => r && ["faculty","cluster"].includes(r.scope) && (r.target || r.rule==="all") && ["required","preferred","excluded","all","mentioned"].includes(r.rule)),
     hasAny: !!(
       req.length ||
       pref.length ||
@@ -427,7 +427,7 @@ function eligInfo(i) {
       mentioned.length ||
       all ||
       unknown ||
-      unspecified
+      unspecified || rules.some(r=>r && ["faculty","cluster"].includes(r.scope) && ["required","preferred","excluded","all","mentioned"].includes(r.rule))
     ),
   };
   eligCache.set(cacheKey, info);
@@ -473,7 +473,7 @@ function resolveProgram(q) {
   if (!raw) return null;
   const k = text(raw);
   if (programIndex.get(k))
-    return { raw, name: programIndex.get(k), known: true };
+    return { raw, name: programIndex.get(k), known: programDegreeMap.has(text(programIndex.get(k))) };
   if (k === "elins")
     return { raw, name: "Elektronika dan Instrumentasi", known: true };
   return { raw, name: raw, known: false };
@@ -484,11 +484,7 @@ function progMatch(p, target) {
     ct = text(cp),
     tt = text(target.name);
   if (!ct || !tt) return false;
-  if (target.known) return ct === tt;
-  if (tt.length < 3) return ct === tt;
-  if (ct.includes(tt)) return true;
-  const aliasesList = programAliases.get(text(cp)) || [];
-  return aliasesList.some((a) => text(a).includes(tt));
+  return ct === tt;
 }
 function programFaculty(p) {
   const canon = canonProgram(p);
@@ -504,20 +500,61 @@ function programDegree(p) {
     programDegreeMap.get(text(canon)) || programDegreeMap.get(text(p)) || ""
   );
 }
-function relation(i, target) {
-  if (!target) return null;
-  const e = eligInfo(i);
-  const hit = (list) => list.some((p) => progMatch(p, target));
-  const faculty = programFaculty(target.name);
-  const scopeHit = rule => e.scoped.some(r => r.rule === rule && r.scope === "faculty" && faculty && text(r.target).replace(/^fakultas /,"") === text(faculty).replace(/^fakultas /,""));
-  if (hit(e.exc) || scopeHit("excluded")) return "excluded";
-  if (hit(e.req) || scopeHit("required")) return "required";
-  if (hit(e.pref) || scopeHit("preferred")) return "preferred";
-  if (e.all) return "all";
-  if (hit(e.mentioned)) return "mentioned";
-  if (e.unknown) return "unknown";
-  if (e.unspecified || !e.hasAny) return "unspecified";
-  return "other";
+// UGM KKN faculty clusters. Vocational school programmes are not assigned
+// one cluster merely from their shared faculty; exact programme/faculty rules
+// and explicit all-cluster statements remain usable for D4.
+const clusterFaculties = new Map(Object.entries({
+  "Saintek":["Teknik","Matematika dan Ilmu Pengetahuan Alam","Biologi","Geografi"],
+  "Agro":["Pertanian","Peternakan","Kedokteran Hewan","Kehutanan","Teknologi Pertanian"],
+  "Medika":["Kedokteran, Kesehatan Masyarakat, dan Keperawatan","Farmasi","Kedokteran Gigi"],
+  "Soshum":["Ilmu Sosial dan Ilmu Politik","Ilmu Budaya","Ekonomika dan Bisnis","Hukum","Psikologi","Filsafat"]
+}).flatMap(([cluster,faculties])=>faculties.map(f=>[text(f),cluster])));
+function programCluster(p) { return clusterFaculties.get(text(programFaculty(p))) || ""; }
+const positiveRelations = new Set(["required","preferred","all"]);
+function relationDetail(i, target) {
+  if (!target) return {rule:null};
+  const e=eligInfo(i), hit=list=>list.some(p=>progMatch(p,target));
+  const faculty=programFaculty(target.name), cluster=programCluster(target.name);
+  const scoped=rule=>target.known && e.scoped.find(r=>r.rule===rule && (
+    (r.scope==="faculty" && faculty && text(r.target).replace(/^fakultas /,"")===text(faculty).replace(/^fakultas /,"")) ||
+    (r.scope==="cluster" && ((r.rule==="all" && !r.target) || (cluster && text(r.target).replace(/^kl[au]ster /,"")===text(cluster))))
+  ));
+  if(hit(e.exc))return {rule:"excluded",scope:"program",target:target.name};
+  const exclusion=scoped("excluded");if(exclusion)return exclusion;
+  for(const [rule,list] of [["required",e.req],["preferred",e.pref]])
+    if(hit(list))return {rule,scope:"program",target:target.name};
+  for(const rule of ["required","preferred"]){const r=scoped(rule);if(r)return r;}
+  if(e.all && target.known)return {rule:"all",scope:"program"};
+  const allScope=scoped("all");if(allScope)return allScope;
+  if(hit(e.mentioned))return {rule:"mentioned",scope:"program",target:target.name};
+  if(e.unknown)return {rule:"unknown"};
+  if(e.unspecified || !e.hasAny)return {rule:"unspecified"};
+  return {rule:"other"};
+}
+function relation(i,target) { return relationDetail(i,target).rule; }
+function explicitlyNamed(i,target) {
+  const e=eligInfo(i), names=[...e.req,...e.pref,...e.exc,...e.mentioned];
+  return target ? names.some(p=>progMatch(p,target)) : names.length>0;
+}
+function academicMatch(i,v,target) {
+  const fits=[v.fit,...String(v.eligibility||"").split(",")].filter(Boolean).map(normalizeFit);
+  if(v.exact && !explicitlyNamed(i,target))return false;
+  const constrained=!!(v.faculty||v.degree||v.cluster);
+  const dims=p=>(!v.faculty||text(programFaculty(p))===text(v.faculty)) &&
+    (!v.degree||text(programDegree(p))===text(v.degree)) &&
+    (!v.cluster||text(programCluster(p))===text(v.cluster));
+  // Explicit advanced conditions replace the default positive match. Never
+  // accept unspecified/unknown/other by default, including on status counts.
+  const allowed=p=>fits.length ? fits.some(f=>matchFit(i,f,p)) : positiveRelations.has(relation(i,p));
+  if(target) return (target.known || explicitlyNamed(i,target)) && (!constrained||dims(target.name)) && (
+    v.exact && !fits.length ? ["required","preferred","all","mentioned"].includes(relation(i,target)) : allowed(target)
+  );
+  if(constrained) {
+    // Every selected academic dimension must be satisfied by ONE programme.
+    // Unknown data cannot invent a programme in a selected faculty/degree.
+    return [...programDegreeMap.keys()].some(k=>{const p=resolveProgram(k);return p && dims(p.name) && (v.exact?explicitlyNamed(i,p):true) && allowed(p);});
+  }
+  return !fits.length || fits.some(f=>matchFit(i,f,null));
 }
 function normalizeFit(x) {
   const k = text(x);
@@ -550,20 +587,20 @@ function matchFit(i, f, target) {
     if (f === "preferred") return rel === "preferred";
     if (f === "all") return rel === "all";
     if (f === "excluded") return rel === "excluded";
-    if (f === "unspecified") return rel === "unspecified";
+    if (f === "unspecified") return rel === "unspecified" || rel === "other";
     if (f === "unknown") return rel === "unknown";
-    if (f === "explicit" || f === "mentioned")
-      return rel === "required" || rel === "preferred" || rel === "mentioned";
+    if (f === "mentioned") return rel === "mentioned";
+    if (f === "explicit") return explicitlyNamed(i,target) && rel !== "excluded";
     return false;
   }
   if (f === "required") return e.req.length > 0 || e.scoped.some(r => r.rule === f);
   if (f === "preferred") return e.pref.length > 0 || e.scoped.some(r => r.rule === f);
-  if (f === "all") return e.all;
+  if (f === "all") return e.all || e.scoped.some(r=>r.rule==="all" && !r.target);
   if (f === "excluded") return e.exc.length > 0 || e.scoped.some(r => r.rule === f);
-  if (f === "unspecified") return e.unspecified || !e.hasAny;
+  if (f === "unspecified") return !e.hasAny || (e.unspecified && !e.req.length && !e.pref.length && !e.exc.length && !e.all && !e.scoped.some(r=>positiveRelations.has(r.rule)));
   if (f === "unknown") return e.unknown;
-  if (f === "explicit" || f === "mentioned")
-    return !!(e.req.length || e.pref.length || e.mentioned.length);
+  if (f === "mentioned") return e.mentioned.some(p=>![...e.req,...e.pref,...e.exc].some(q=>canonProgram(q)===canonProgram(p)));
+  if (f === "explicit") return explicitlyNamed(i,null);
   return false;
 }
 function haystack(i) {
@@ -606,57 +643,7 @@ function matches(i, v) {
     }
   }
   const target = resolveProgram(v.prodi);
-  const fits = [];
-  if (v.fit) fits.push(normalizeFit(v.fit));
-  if (v.eligibility)
-    for (const x of String(v.eligibility).split(","))
-      if (x) fits.push(normalizeFit(x));
-  if (fits.length) {
-    if (!fits.some((f) => matchFit(i, f, target))) return false;
-  }
-  if (v.exact) {
-    if (target) {
-      const rel = relation(i, target);
-      if (!["required", "preferred", "mentioned", "excluded"].includes(rel))
-        return false;
-    } else {
-      const e = eligInfo(i);
-      if (
-        !(
-          e.req.length ||
-          e.pref.length ||
-          e.mentioned.length ||
-          e.exc.length
-        )
-      )
-        return false;
-    }
-  }
-  if (target && !fits.length) {
-    const rel = relation(i, target);
-    if (v.exact) {
-      if (!["required", "preferred", "mentioned"].includes(rel)) return false;
-    } else if (
-      !["required", "preferred", "all", "mentioned", "unspecified", "unknown", "other"].includes(rel)
-    )
-      return false;
-  }
-  if (v.faculty) {
-    const fac = text(v.faculty);
-    const e = eligInfo(i);
-    if (!e.all) {
-      const names = [...e.req, ...e.pref, ...e.mentioned];
-      if (!names.some((p) => text(programFaculty(p)) === fac)) return false;
-    }
-  }
-  if (v.degree) {
-    const deg = text(v.degree);
-    const e = eligInfo(i);
-    if (!e.all) {
-      const names = [...e.req, ...e.pref, ...e.mentioned];
-      if (!names.some((p) => text(programDegree(p)) === deg)) return false;
-    }
-  }
+  if (!academicMatch(i,v,target)) return false;
   if (
     v.area &&
     !text([i.location, i.province].join(" ")).includes(text(v.area))
@@ -664,11 +651,11 @@ function matches(i, v) {
     return false;
   if (v.region && v.region !== i.region) return false;
   if (v.role && !(i.roles || []).includes(v.role)) return false;
-  if (v.cluster && !(i.clusters || []).includes(v.cluster)) return false;
   if (v.kind && i.kindLabel !== v.kind) return false;
   if (v.topic && i.theme !== v.topic && !(i.topics || []).includes(v.topic)) return false;
   if (v.range) {
-    const n = parseInt(v.range, 10) || 0;
+    const n = {"Hari ini":0,"3 hari":3,"7 hari":7,"0":0,"3":3,"7":7}[v.range];
+    if (n === undefined) return false;
     if (
       !(
         i.status === "open" &&
@@ -751,7 +738,7 @@ const fitLabels = {
   unknown: "Tidak diketahui",
   excluded: "Tidak diterima",
   explicit: "Prodi disebut",
-  mentioned: "Prodi disebut",
+  mentioned: "Disebut, tanpa ketentuan jelas",
   wajib: "Wajib",
   diutamakan: "Diutamakan",
   terbuka: "Terbuka untuk semua",
@@ -801,22 +788,25 @@ function shortList(list) {
 function eligibilitySummary(i, target) {
   const e = eligInfo(i);
   if (target) {
-    const label = target.raw || target.name;
-    const rel = relation(i, target);
+    const detail = relationDetail(i,target);
+    const label = detail.scope==="cluster" && detail.target ? "Klaster "+detail.target : detail.scope==="faculty" ? "Fakultas "+detail.target : target.name;
+    const rel = detail.rule;
     if (rel === "required") return label + " wajib";
     if (rel === "preferred") return label + " diutamakan";
-    if (rel === "all") return "Terbuka untuk semua";
+    if (rel === "all") return detail.scope==="cluster" ? (detail.target ? "Terbuka untuk Klaster "+detail.target : "Terbuka untuk semua klaster") : "Terbuka untuk semua prodi";
     if (rel === "unspecified") return label + " belum disebut";
     if (rel === "unknown") return label + " tidak diketahui";
     if (rel === "excluded") return label + " dikecualikan";
     if (rel === "mentioned") return label + " disebut, belum tentu menjadi syarat";
-    return label + " belum pasti";
+    return label + " belum disebut";
   }
   return eligibilityRows(i).map(([label, value]) => label ? label + ": " + value : value).join(" · ");
 }
 function eligibilityRows(i) {
   const e = eligInfo(i), rows = [];
   if (e.all) rows.push(["", "Terbuka untuk semua prodi"]);
+  else if(e.scoped.some(r=>r.rule==="all" && !r.target)) rows.push(["", "Terbuka untuk semua klaster"]);
+  else {const clusters=e.scoped.filter(r=>r.scope==="cluster"&&r.rule==="all"&&r.target).map(r=>r.target);if(clusters.length)rows.push(["Terbuka untuk", "Klaster "+uniq(clusters).join(", ")]);}
   for (const [rule, label, programs] of [
     ["required","Wajib",e.req], ["preferred","Diutamakan",e.pref], ["excluded","Tidak diterima",e.exc]
   ]) {
@@ -1025,7 +1015,7 @@ function render() {
     const k = b.dataset.status;
     const n =
       k === "all" ? base.length : base.filter((i) => i.status === k).length;
-    b.hidden = k === "info" && tab !== "info";
+    b.hidden = k === "info" && n === 0 && tab !== "info";
     b.setAttribute("aria-pressed", tab === k ? "true" : "false");
     b.replaceChildren(states[k] || k, node("span", "", String(n)));
   }

@@ -222,8 +222,8 @@ def filters():
  {option("period","Periode",[str(i["period"]) for i in items if i["period"]])}
  {option("faculty","Fakultas atau sekolah",[x["faculty"] for x in CATALOG])}
  <label>Kecocokan prodi<select id="fit"><option value="">Semua kecocokan</option><option value="explicit">Prodi disebut</option><option value="preferred">Diutamakan</option><option value="all">Semua prodi</option><option value="unknown">Belum jelas</option><option value="excluded">Tidak diterima</option></select></label>
- <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
- {option("cluster", "Klaster", [v for i in items for v in i["clusters"]])}
+ <label class="tick"><input type="checkbox" id="exact"> Hanya prodi yang disebut secara langsung</label>
+ {option("cluster", "Klaster", ["Agro", "Medika", "Saintek", "Soshum"])}
  {option("role", "Divisi", [v for i in items for v in i["roles"]])}
  <label>Kota, kabupaten, atau desa<input type="search" id="area" placeholder="Contoh: Tabanan"></label>
  {option("region", "Wilayah", [i["region"] or "" for i in items])}
@@ -255,10 +255,11 @@ def filters_home():
    <label class="tick"><input type="checkbox" name="eligibility" value="required"> Wajib</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="preferred"> Diutamakan</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="all"> Terbuka untuk semua</label>
+   <label class="tick"><input type="checkbox" name="eligibility" value="mentioned"> Disebut, tanpa ketentuan jelas</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="unspecified"> Belum disebut</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="unknown"> Tidak diketahui</label>
    <label class="tick"><input type="checkbox" name="eligibility" value="excluded"> Tidak diterima</label>
-   <label class="tick"><input type="checkbox" id="exact"> Hanya tim yang menyebut prodi ini</label>
+   <label class="tick"><input type="checkbox" id="exact"> Hanya prodi yang disebut secara langsung</label>
   </fieldset>
   <fieldset class="filter-group"><legend>Periode</legend>
    {option("period", "Periode", [str(i["period"]) for i in items if i["period"]])}
@@ -322,7 +323,7 @@ def directory_home():
     return f"""<section class="hero">
  <div class="hero-copy">
   <h1>Cari tim KKN</h1>
-  <p>{len(items)} tim dan peluang KKN-PPM UGM 2027</p>
+  <p>KKN-PPM UGM 2027</p>
  </div>
  <dl class="hero-metrics">
   <div><dt>Dibuka</dt><dd><a href="/?status=open">{len(opened)}</a></dd></div>

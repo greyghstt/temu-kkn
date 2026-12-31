@@ -132,3 +132,8 @@ footer .site-context { color: var(--muted); font-size: 12px; }
   body .toolbar .field-prodi { grid-column: 7 / 13; }
   body .toolbar :is(select, .program-control input) { font-size: 14px; }
 }
+
+/* Long programme names must remain legible in the desktop picker. */
+@media (min-width: 821px) {
+  body .toolbar .field-prodi { flex: 0 1 300px; }
+}

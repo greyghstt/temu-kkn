@@ -15,7 +15,7 @@ const assert=require("node:assert/strict");
      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+" overflow");
    }
    await p.goto("/?status=contact"); await p.waitForSelector('#statuses button[data-status="contact"][aria-pressed=true]');
-   assert(!(await p.locator('#statuses button[data-status="info"]').isVisible()));
+   assert.equal(await p.locator('#statuses button[data-status="info"]').isVisible(),data.items.some(i=>i.status==="info"));
    await p.goto("/?status=info"); await p.waitForSelector('#statuses button[data-status="info"][aria-pressed=true]');
    assert.deepEqual(errors,[]); await c.close();
    console.log("OK recruitment tabs "+width);

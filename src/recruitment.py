@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 TEASER = re.compile(r"\b(?:coming\s+soon|segera\s+hadir)\b", re.I)
 OPENING = re.compile(r"\b(?:coming\s+soon|segera\s+hadir)\s*[:!–—-]?\s*(?:open\s+recruitmen\w*|rekrutmen|oprec|pendaftaran)\b|\b(?:pendaftaran|rekrutmen|oprec|kesempatan.{0,65}bergabung|kesempatan.{0,65}(?:menjadi bagian|turut))\b.{0,55}\b(?:akan|sebentar lagi)\s+(?:segera\s+)?dibuka\b", re.I)
 CP = re.compile(r"\b(?:contact\s+person|narahubung|hubungi|langsung\s+(?:pc|chat)|personal\s+chat|\bcp\s*[:(])\b|\b(?:cp|narahubung)\s*[:(]", re.I)
-INVITE = re.compile(r"\b(?:sedang\s+mencari|mencari\s+(?:teman|mahasiswa|anggota|rekan|beberapa|orang)|dicari|calling\s+out|looking\s+for|buka\s+(?:kesempatan|rekrutmen)|membuka\s+(?:kesempatan|rekrutmen)|open\s+recruitmen\w*|open\s+pengusung|building\s+the\s+team|lagi\s+cari|bergabung)\b",re.I)
+INVITE = re.compile(r"\b(?:sedang\s+mencari|mencari\s+(?:teman|mahasiswa|anggota|rekan|beberapa|orang)|dicari|calling\s+out|looking\s+for|buka\s+(?:kesempatan|rekrutmen)|membuka\s+(?:kesempatan|rekrutmen)|open\s+recruitmen\w*|open\s+pengusung|(?:rekrutmen|recruitment|oprec)\s+(?:calon\s+)?(?:anggota\s+)?tim\s+(?:inti\s+)?pengusung|daftarkan\s+diri(?:mu)?|building\s+the\s+team|lagi\s+cari|bergabung)\b",re.I)
 LIMITED = re.compile(r"\b(?:close[ds]?\s+recruitmen\w*|rekrutmen\s+tertutup|melengkapi\s+(?:kekuatan\s+)?tim|anggota\s+tambahan|tim\s+(?:inti\s+)?pengusung|tim\s+bidding)\b",re.I)
 
 def mode(text, has_form=False, kind="unknown"):
