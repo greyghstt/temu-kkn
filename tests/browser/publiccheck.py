@@ -24,6 +24,15 @@ if data_path.is_file():
                 raise SystemExit("invalid contact WhatsApp number")
             if wa in seen:
                 raise SystemExit("duplicate contact WhatsApp number")
+            if set(contact) != {"role", "wa"} or "name" in contact:
+                raise SystemExit("invalid public contact fields")
+            role = contact.get("role")
+            if role is not None and not re.fullmatch(
+                r"(?:Saintek|Agro|Medika|Soshum|Umum|Agrokompleks)"
+                r"(?: & (?:Saintek|Agro|Medika|Soshum|Umum|Agrokompleks))*",
+                role,
+            ):
+                raise SystemExit("invalid contact role")
             seen.add(wa)
             allowed_numbers.add(wa)
             allowed_urls.add("https://wa.me/" + wa)

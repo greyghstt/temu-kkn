@@ -99,7 +99,15 @@ class ContactExtractionTest(unittest.TestCase):
         )
         contacts = extract_contacts(body)
         self.assertEqual(contacts, [{"name": "Chika", "role": None, "wa": "6281228707485"}])
-        self.assertEqual(public_contacts(contacts), contacts)
+        self.assertEqual(
+            public_contacts(contacts), [{"role": None, "wa": "6281228707485"}]
+        )
+        self.assertEqual(
+            public_contacts(
+                [{"name": "Chika", "role": "Medika", "wa": "6281228707485"}]
+            ),
+            [{"role": "Medika", "wa": "6281228707485"}],
+        )
         self.assertEqual(wa_url("6281228707485"), "https://wa.me/6281228707485")
         self.assertEqual(normalize_phone("+62 812-2870-7485"), "081228707485")
         with self.assertRaises(ValueError):

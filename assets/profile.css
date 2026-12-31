@@ -197,11 +197,18 @@ body[data-view="detail"] .paper.profile .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px 14px;
   margin: 0 0 16px;
   font-size: 14px;
 }
-body[data-view="detail"] .paper.profile .actions > * {
+body[data-view="detail"] .paper.profile .action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body[data-view="detail"] .paper.profile .action-buttons > * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -221,37 +228,100 @@ body[data-view="detail"] .paper.profile .actions > * {
   text-decoration: none;
   cursor: pointer;
 }
-body[data-view="detail"] .paper.profile .actions > :is(a, button):hover {
+body[data-view="detail"] .paper.profile .action-buttons > :is(a, button):hover {
   border-color: var(--accent);
   background: var(--surface-subtle);
   color: var(--accent);
   text-decoration: none;
 }
-body[data-view="detail"] .paper.profile .actions .primary {
+body[data-view="detail"] .paper.profile .action-buttons .primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--surface-raised);
 }
-body[data-view="detail"] .paper.profile .actions .primary:hover {
+body[data-view="detail"] .paper.profile .action-buttons .primary:hover {
   border-color: var(--accent-strong);
   background: var(--accent-strong);
   color: var(--surface-raised);
 }
-body[data-view="detail"] .paper.profile .actions .save {
+body[data-view="detail"] .paper.profile .action-buttons .save {
   width: auto;
   border-radius: 9px;
   padding: 10px 14px;
   background: var(--surface-raised);
   color: var(--ink);
 }
-body[data-view="detail"] .paper.profile .actions .save .icon {
+body[data-view="detail"] .paper.profile .action-buttons .save .icon {
   width: 18px;
   height: 18px;
 }
-body[data-view="detail"] .paper.profile .actions .save[aria-pressed="true"] {
+body[data-view="detail"] .paper.profile .action-buttons .save[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--surface-subtle);
   color: var(--accent);
+}
+body[data-view="detail"] .paper.profile .action-divider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  min-height: 44px;
+  width: 1px;
+  margin: 0 2px;
+  background: var(--line);
+}
+body[data-view="detail"] .paper.profile .cp-group {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+body[data-view="detail"] .paper.profile .cp-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+body[data-view="detail"] .paper.profile .cp-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body[data-view="detail"] .paper.profile .cp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--green);
+  border-radius: 9px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+body[data-view="detail"] .paper.profile .cp-button:hover {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--surface-raised);
+  text-decoration: none;
+}
+body[data-view="detail"] .paper.profile .cp-button .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 body[data-view="detail"] .paper.profile .save-label-off {
   display: none;
@@ -693,12 +763,39 @@ body[data-view="detail"] .paper.profile .anchor-target {
   body[data-view="detail"] .paper.profile .due button.ics {
     margin-left: 0;
   }
-  body[data-view="detail"] .paper.profile .actions > * {
+  body[data-view="detail"] .paper.profile .actions {
+    gap: 10px 0;
+  }
+  body[data-view="detail"] .paper.profile .action-buttons {
+    width: 100%;
+  }
+  body[data-view="detail"] .paper.profile .action-buttons > * {
     padding: 10px 12px;
     font-size: 13.5px;
   }
-  body[data-view="detail"] .paper.profile .actions .primary {
+  body[data-view="detail"] .paper.profile .action-buttons .primary {
     flex: 1 1 100%;
+  }
+  body[data-view="detail"] .paper.profile .action-divider {
+    flex: 1 1 100%;
+    align-self: auto;
+    width: 100%;
+    min-height: 1px;
+    height: 1px;
+    margin: 2px 0;
+  }
+  body[data-view="detail"] .paper.profile .cp-group {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  body[data-view="detail"] .paper.profile .cp-buttons {
+    width: 100%;
+  }
+  body[data-view="detail"] .paper.profile .cp-button {
+    flex: 1 1 auto;
+    padding: 8px 11px;
   }
   body[data-view="detail"] .paper.profile .switch {
     gap: 2px 14px;
@@ -735,7 +832,7 @@ body[data-view="detail"] .paper.profile .anchor-target {
   body[data-view="detail"] .paper.profile {
     padding: 14px;
   }
-  body[data-view="detail"] .paper.profile .actions > * {
+  body[data-view="detail"] .paper.profile .action-buttons > * {
     flex: 1 1 100%;
   }
 }
@@ -799,35 +896,3 @@ body[data-view="detail"] .paper.profile .elig-names li {
 body[data-view="detail"] .paper.profile .elig-plain { margin: 0; }
 body[data-view="detail"] .paper.profile .division-needs { margin-bottom: 14px; }
 body[data-view="detail"] .paper.profile .division-needs h3 { margin: 0 0 8px; font-size: 15px; }
-
-/* Narahubung: explicit public CP buttons from team announcements. */
-body[data-view="detail"] .paper.profile .contact-list {
-  display: grid; gap: 10px; list-style: none; margin: 0 0 10px; padding: 0;
-}
-body[data-view="detail"] .paper.profile .contact-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line);
-  border-radius: var(--radius); background: var(--surface);
-}
-body[data-view="detail"] .paper.profile .contact-who {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0;
-}
-body[data-view="detail"] .paper.profile .contact-who strong { font-size: 15px; }
-body[data-view="detail"] .paper.profile .contact-role {
-  padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-subtle);
-  color: var(--muted); font-size: 12px; line-height: 1.4;
-}
-body[data-view="detail"] .paper.profile .contact-wa {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 8px 14px; border-radius: 9px;
-  background: var(--green); color: #fff; font-size: 14px; font-weight: 600;
-  line-height: 1.2; text-decoration: none;
-}
-body[data-view="detail"] .paper.profile .contact-wa:hover { background: #15523d; }
-body[data-view="detail"] .paper.profile .contact-wa:focus-visible {
-  outline: 3px solid var(--focus); outline-offset: 2px;
-}
-body[data-view="detail"] .paper.profile .contact-wa .icon { width: 18px; height: 18px; flex: none; }
-body[data-view="detail"] .paper.profile .contact-note {
-  color: var(--muted); font-size: 12.5px; line-height: 1.5;
-}

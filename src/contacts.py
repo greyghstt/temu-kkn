@@ -273,7 +273,12 @@ def extract_contacts(body):
 
 
 def public_contacts(value):
-    """Validate and narrow structured contacts for public output."""
+    """Validate and narrow structured contacts for public output.
+
+    Names are never exported: the public UI only needs the cluster role and
+    the WhatsApp destination. The internal extractor may still carry names
+    for matching, but they are dropped here before data.json is written.
+    """
     if not value:
         return []
     if not isinstance(value, list):
@@ -289,18 +294,11 @@ def public_contacts(value):
         if wa in seen:
             continue
         seen.add(wa)
-        name = entry.get("name")
-        if name is not None:
-            if not isinstance(name, str):
-                raise ValueError("Invalid contact name")
-            name = re.sub(r"\s+", " ", name).strip()
-            if not name or len(name) > MAX_NAME or not NAME_RE.fullmatch(name):
-                raise ValueError("Invalid contact name")
         role = entry.get("role")
         if role is not None:
             if not isinstance(role, str) or not PUBLIC_ROLE_RE.fullmatch(role):
                 raise ValueError("Invalid contact role")
-        contacts.append({"name": name, "role": role, "wa": wa})
+        contacts.append({"role": role, "wa": wa})
         if len(contacts) >= MAX_CONTACTS:
             break
     return contacts

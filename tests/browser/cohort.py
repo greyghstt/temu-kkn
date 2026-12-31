@@ -46,20 +46,22 @@ for i in items:
     seen_wa = set()
     page = (root / "oprec" / i["id"] / "index.html").read_text()
     for c in contacts:
-        assert set(c) == {"name", "role", "wa"}, (i["id"], c)
+        assert set(c) == {"role", "wa"} and "name" not in c, (i["id"], c)
         assert isinstance(c["wa"], str) and re.fullmatch(r"628[1-9]\d{7,10}", c["wa"]), (i["id"], c)
         assert c["wa"] not in seen_wa, (i["id"], c)
         seen_wa.add(c["wa"])
-        assert c["name"] is None or isinstance(c["name"], str) and len(c["name"]) <= 40
         assert c["role"] is None or re.fullmatch(r"(?:Saintek|Agro|Medika|Soshum|Umum|Agrokompleks)(?: & (?:Saintek|Agro|Medika|Soshum|Umum|Agrokompleks))*", c["role"])
         assert f'href="https://wa.me/{c["wa"]}"' in page, (i["id"], c["wa"])
+    assert 'id="kontak"' not in page, i["id"]
     if contacts:
         contact_teams += 1
-        assert 'id="kontak"' in page, i["id"]
-        assert page.count('class="contact-wa"') == len(contacts), i["id"]
+        assert 'class="cp-group"' in page, i["id"]
+        assert page.count('class="action-divider"') == 1, i["id"]
+        assert page.count('class="cp-button"') == len(contacts), i["id"]
         assert page.count('https://wa.me/') == len(contacts), i["id"]
     else:
-        assert 'id="kontak"' not in page and "https://wa.me/" not in page, i["id"]
+        assert 'class="cp-group"' not in page and 'class="action-divider"' not in page, i["id"]
+        assert "https://wa.me/" not in page, i["id"]
 for i in history:
     assert (root / "oprec" / i["id"] / "index.html").exists()
 print("cohort ok", dict(Counter(i["status"] for i in items)), "contacts", contact_teams)
