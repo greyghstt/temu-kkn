@@ -692,6 +692,9 @@ def merge_groups(groups):
             if not latest.get("applyUrl") and latest.get("kind") not in ("closing","cancellation"):
                 source=next((g[0] for g in cluster[1:] if g[0].get("applyUrl")),None)
                 if source:latest["applyUrl"]=source["applyUrl"];latest["hasLink"]=True
+            if not latest.get("contacts") and latest.get("kind") not in ("closing","cancellation"):
+                source=next((g[0].get("contacts") for g in cluster[1:] if g[0].get("contacts")),None)
+                if source:latest["contacts"]=source
             if not latest.get("guideUrl"):
                 source=next((g[0] for g in cluster[1:] if g[0].get("guideUrl")),None)
                 if source:

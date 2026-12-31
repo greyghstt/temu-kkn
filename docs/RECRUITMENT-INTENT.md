@@ -18,7 +18,7 @@ Tanggal tanpa jam berlaku sampai akhir tanggal setempat; UI tidak perlu menampil
 - Simpan pesan, poster dan panduan asli secara privat. Ikuti shortlink yang diizinkan; format berkas yang secara eksplisit merupakan panduan bukan formulir respons.
 - Fakta jadwal dari poster dan guidebook dipakai bersama pengumuman. Jika model melewatkan lini masa di panduan, cari baris jadwal pada arsip Markdown vision yang terikat ke satu digest PDF; periksa tanggal, konflik dan waktu sebelum menerima. Jangan campur varian PDF.
 - Bukti poster yang diberikan secara manual hanya diterima dengan hash file dan hash isi pesan yang cocok, serta tautan yang benar. Ledger privat tidak dipublikasikan.
-- Gabungkan teaser dan pengumuman berikutnya hanya dengan identitas kuat (nama/akun tim, periode dan lokasi yang kompatibel); gabungkan ajakan langsung yang sangat mirip berdasarkan lokasi dan kontak yang sama. Identitas kontak di-hash privat, tidak dimasukkan ke data publik. Pertahankan histori dan alias URL lama.
+- Gabungkan teaser dan pengumuman berikutnya hanya dengan identitas kuat (nama/akun tim, periode dan lokasi yang kompatibel); gabungkan ajakan langsung yang sangat mirip berdasarkan lokasi dan kontak yang sama. Identitas kontak di-hash privat untuk pengelompokan dan tidak dimasukkan ke data publik; narahubung/CP eksplisit tim 2027 hanya dapat tampil sebagai tombol WhatsApp terstruktur tanpa nomor di teks. Pertahankan histori dan alias URL lama.
 - Teaser umum terbaru tidak boleh menghapus jadwal rekrutmen yang telah tersedia. Rekrutmen baru eksplisit dapat memulai siklus baru.
 - Tidak mengubah sumber WhatsApp atau mengaktifkan pemantauan yang dijeda.
 

@@ -5,6 +5,7 @@ from html import escape
 import re
 from urllib.parse import urlsplit
 
+from contacts import public_contacts, wa_url
 from export_data import ALIASES, scrub
 from profile_copy import format_divisions, format_facts
 
@@ -418,14 +419,16 @@ def _actions(item, state, ctx):
     return '<div class="actions">' + "".join(parts) + "</div>"
 
 
-def _switch(has_divisi, has_program=False):
-    links = [
-        ("#ringkas", "Ringkasan"),
+def _switch(has_divisi, has_program=False, has_contacts=False):
+    links = [("#ringkas", "Ringkasan")]
+    if has_contacts:
+        links.append(("#kontak", "Kontak"))
+    links.extend([
         ("#prodi", "Prodi"),
         ("#jadwal", "Jadwal"),
         ("#syarat", "Syarat"),
         ("#berkas", "Berkas"),
-    ]
+    ])
     if has_divisi:
         links.append(("#divisi", "Divisi"))
     if has_program:
@@ -938,6 +941,38 @@ def _history(item, ctx):
     )
 
 
+def _contacts_section(item, ctx):
+    if item.get("year") != 2027:
+        return ""
+    contacts = public_contacts(item.get("contacts"))
+    if not contacts:
+        return ""
+    icon_fn = ctx.get("icon")
+    icon_html = icon_fn("whatsapp") if callable(icon_fn) else ""
+    cards = []
+    for index, contact in enumerate(contacts, 1):
+        name = contact.get("name") or (
+            "Narahubung tim" if len(contacts) == 1 else f"Narahubung {index}"
+        )
+        role = contact.get("role")
+        role_html = f'<span class="contact-role">{_e(role)}</span>' if role else ""
+        spoken = name + (f" ({role})" if role else "")
+        cards.append(
+            '<li class="contact-card">'
+            f'<div class="contact-who"><strong>{_e(name)}</strong>{role_html}</div>'
+            f'<a class="contact-wa" href="{_e(wa_url(contact["wa"]))}" '
+            'target="_blank" rel="noopener noreferrer nofollow" '
+            f'aria-label="Chat {_e(spoken)} via WhatsApp">'
+            f'{icon_html}<span>Chat via WhatsApp</span></a></li>'
+        )
+    body = (
+        '<ul class="contact-list">' + "".join(cards) + "</ul>"
+        '<p class="contact-note">Tombol membuka chat WhatsApp dengan narahubung '
+        "yang dicantumkan tim pada pengumuman publik.</p>"
+    )
+    return _section("kontak", "Narahubung", body)
+
+
 def _sources_section(item, ctx, facts):
     links = []
     seen = set()
@@ -1014,7 +1049,8 @@ def detail(item, ctx):
     # Preserve the raw source and link below, and show only typed profile facts.
     divisi = _divisi_section(item, facts)
     program = _program_section(item, facts)
-    switch_html = _switch(bool(divisi), bool(program))
+    kontak = _contacts_section(item, ctx)
+    switch_html = _switch(bool(divisi), bool(program), bool(kontak))
     overview = _overview(item, state, ctx, switch_html, facts)
     timeline = _timeline_section(item, state, ctx, facts)
     syarat_facts = facts.get("Syarat") or []
@@ -1051,6 +1087,7 @@ def detail(item, ctx):
         f'<article class="paper profile" data-team="{_e(item.get("id"))}" '
         f'data-start-date="{_e(state["starts"])}" data-until="{_e(until)}">'
         + overview
+        + kontak
         + prodi
         + timeline
         + syarat

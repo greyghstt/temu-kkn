@@ -1,6 +1,7 @@
 """Static 2027 directory. No private material crosses the build boundary."""
 
 from cohort import prepare, CATALOG
+from contacts import public_contacts
 from domain_snapshot import write_snapshot
 from export_data import export, WIB
 from pathlib import Path
@@ -29,6 +30,7 @@ icons = dict(
     filter="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
     pin="M12 22S4 15 4 9a8 8 0 0 1 16 0c0 6-8 13-8 13 M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     book="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20",
+    whatsapp="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z M9 10.5c0 4 2.5 6.5 6.5 6.5",
 )
 
 
@@ -568,6 +570,7 @@ if __name__ == "__main__":
     rows = []
     for i in items:
         row = {k: v for k, v in i.items() if k in fields}
+        row["contacts"] = public_contacts(i.get("contacts"))
         row["eligibilityRules"] = [
             {k: v for k, v in rule.items() if k in {"scope", "target", "rule", "order"}}
             for rule in i.get("eligibilityRules", []) if isinstance(rule, dict)

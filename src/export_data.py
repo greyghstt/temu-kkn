@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from recruitment import mode as recruitment_mode, confirmed_completion, last_day, private_keys
+from contacts import extract_contacts
 
 WIB = timezone(timedelta(hours=7))
 SOURCE = "biro-jodoh-kkn-ugm"
@@ -1799,9 +1800,10 @@ def project(row, cache, now):
             *(f["text"] for f in facts),
         ]
     )
-    social, contacts = private_keys(row["body"])
+    social, contact_keys = private_keys(row["body"])
     return dict(
-        _social=social, _contacts=contacts,
+        _social=social, _contacts=contact_keys,
+        contacts=extract_contacts(row["body"]) if year == 2027 else [],
         recruitmentMode=result["recruitmentMode"], scheduleNote=result["scheduleNote"],
         id=uid,
         title=title,
