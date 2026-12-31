@@ -55,3 +55,9 @@ Saat filter prodi aktif, urutan default kini memprioritaskan prodi spesifik (pro
 - Staging: 305 kontak pada 186 tim (301 nomor unik); 171 unit test (170 lulus, 1 dilewati); 1.836 halaman/1.819 tautan error nol; privasi 0 temuan; Chromium/Firefox termasuk axe dan `contacts.cjs` lulus. Produksi: rilis `20261231-204755-5ee5b713094d4e19` (hash `5ee5b713094d4e19`) terverifikasi HTTPS byte-for-byte, header benar, path privat 404, browser live lulus.
 - Commit publik `58e2e5c` dan `3abaedf`; `./smoke.sh` lulus; GitHub Actions run `52975710119` dan `52977868040` sukses.
 - Rebuild timer otomatis mempromosikan `20261231-210339-d0d2c17775c5da85` (hash `d0d2c17775c5da85`); gate, HTTPS byte-for-byte, audit privasi, dan `contacts.cjs` live lulus. Commit dokumen `06424b8`; Actions run `52978146057` sukses.
+
+## Desain ulang tombol CP di baris aksi - 1 Januari 2027
+
+- CP dipindahkan ke baris aksi bersama Daftar/Panduan asli/Simpan/Bagikan dengan garis pembatas, tanpa bagian terpisah, tanpa nama, dan tombol terpisah per klaster atau `Tim`/`Tim N`. `data.json.contacts` hanya `{role, wa}`.
+- Staging 1.838 halaman/1.812 tautan error nol; 305 kontak/186 tim; unit 171 (170 lulus, 1 dilewati); privasi 0; seluruh browser Chromium/Firefox termasuk axe/contacts lulus. Produksi rilis `20270101-012404-d89ffcfbe6bb37e2` (hash `d89ffcfbe6bb37e2`): HTTPS byte-for-byte, header, path privat 404, audit 0 kebocoran, dan seluruh browser live lulus.
+- Commit publik `c4842bb`; `./smoke.sh` lulus; GitHub Actions run `53016325080` sukses.
