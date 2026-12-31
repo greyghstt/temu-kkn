@@ -112,6 +112,18 @@ class SemanticTest(unittest.TestCase):
             result=validate({"eligibility":[dict(scope=scope,target=target,rule=rule,text=quote,ref="post:x",quote=quote)]},{"post:x":quote})
             self.assertEqual([f["rule"] for f in result["eligibility"]],expected,quote)
 
+    def test_model_exclusion_requires_directional_admission_evidence(self):
+        for quote,scope,target,expected in (
+            ("Selain sektor pertanian dan pariwisata, desa ini juga dikenal sebagai sentra nanas.", "program", "Pariwisata", False),
+            ("Untuk Kluster Lainnya Selain Medika (Agro, Soshum, Saintek)", "cluster", "Medika", True),
+            ("Untuk Kluster Lainnya Selain Medika (Agro, Soshum, Saintek)", "cluster", "Agro", False),
+            ("Semua prodi kecuali Pariwisata", "program", "Pariwisata", True),
+            ("Gizi tidak diutamakan", "program", "Gizi", False),
+            ("Tidak menerima prodi Pariwisata", "program", "Pariwisata", True),
+        ):
+            result=validate({"eligibility":[dict(scope=scope,target=target,rule="excluded",text=quote,ref="post:x",quote=quote)]},{"post:x":quote})
+            self.assertEqual(bool(result["eligibility"]),expected,quote+" "+target)
+
     def test_merged_profile_is_not_current_until_consolidated(self):
         a=dict(id="a",title="Toba Nabasa",year=2027,period=2,province="Sumatera Utara",kind="recruitment",publishedAt="2026-12-01",semanticStatus="model")
         b=dict(a,id="b",publishedAt="2026-12-02")

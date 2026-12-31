@@ -193,7 +193,9 @@ def validate(profile, sources):
         quote=f["quote"]
         rule=x["rule"]
         if rule=="required" and not re.search(r"(?i)\b(?:wajib|khusus|hanya|terbatas|harus|syarat mutlak)\b",quote):rule="mentioned"
-        if rule=="excluded" and not re.search(r"(?i)\b(?:kecuali|tidak menerima|tidak diperbolehkan|tidak terbuka|dikecualikan)\b",quote):continue
+        if rule=="excluded":
+            from eligibility import exclusion_supported
+            if not exclusion_supported(quote,x["scope"],target,CATALOG):continue
         if rule=="preferred" and not re.search(r"(?i)\b(?:diutamakan|diprioritaskan|prioritas|preferensi|nilai tambah|lebih disukai)\b",quote):rule="mentioned"
         if rule=="all" and not re.search(r"(?i)\b(?:semua|seluruh|lintas|all majors)\b",quote):continue
         if rule=="all" and (re.search(r"(?i)\b(?:klaster|fakultas)\b",quote) or not re.search(r"(?i)\b(?:(?:semua|seluruh|lintas)\s+(?:prodi|program studi|jurusan)|all majors|prodi lain (?:boleh|dapat))\b",quote)):continue

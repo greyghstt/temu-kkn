@@ -292,6 +292,94 @@ def _division_matches(text):
     return found
 
 
+# An exclusion is a high-impact claim: require directional admission evidence,
+# not merely a negative word somewhere in a paragraph or a matching catalogue name.
+EXCLUSION_BEFORE = re.compile(
+    r"\b(?:kecuali|selain|bukan\s+(?:untuk|bagi)|dilarang|exclude[ds]?|not\s+eligible|"
+    r"(?:tidak|belum)\s+(?:menerima|terbuka|diperuntukkan|boleh|eligible|diterima|diperbolehkan|bisa|dapat))\b", re.I)
+EXCLUSION_AFTER = re.compile(
+    r"\b(?:dikecualikan|ditolak|tidak\s+(?:diterima|diperbolehkan|diperuntukkan|boleh|bisa|dapat|eligible)|"
+    r"bukan\s+(?:untuk|bagi))\b", re.I)
+ADMISSION_CONTEXT = re.compile(
+    r"\b(?:dicari|dibutuhkan|membutuhkan|menerima|terbuka|rekrutmen|recruitment|oprec|"
+    r"(?:semua|seluruh)\s+(?:prodi|program\s+studi|jurusan|kl[au]ster)|(?:prodi|jurusan|kl[au]ster)\s+(?:apapun|apa\s+pun)|"
+    r"untuk\s+(?:kl[au]ster|prodi|jurusan)\s+lain(?:nya)?)\b", re.I)
+ADDITIVE = re.compile(r"\b(?:selain\s+itu|juga|tetap|dipersilahkan|dipersilakan)\b", re.I)
+SCOPE_WORDS = re.compile(
+    r"\b(?:mahasiswa|calon|pendaftar|dari|untuk|bagi|prodi|program\s+studi|jurusan|"
+    r"kl[au]ster|cluster|fakultas|sekolah|divisi|dan|atau|serta)\b", re.I)
+
+
+def exclusion_supported(quote, scope, target, catalog=None, *, idx=None, topic=None):
+    """A target must belong to the exclusion phrase, not the following list.
+
+    'Selain' can introduce extra information or a contrast; it is only an
+    exclusion with an actual recruitment context. A bare course name or a
+    description of the region is not grounds to disqualify a student.
+    """
+    if not isinstance(target, str) or not target or scope not in ("program", "faculty", "cluster", "division"):
+        return False
+    quote = _norm(quote)
+    quote = re.sub(r"[*_~`]+", "", quote)
+    if idx is None:
+        idx = _index(catalog if catalog is not None else _load_default_catalog())
+    _, pairs, _, faculty_pairs = idx
+    if scope == "program":
+        spans = _find_named(quote, pairs, case_sensitive_tri=True)
+    elif scope == "faculty":
+        spans = _faculty_matches(quote, faculty_pairs)
+    elif scope == "cluster":
+        spans = _cluster_matches(quote)
+    else:
+        spans = _division_matches(quote)
+    # Descriptive document snippets cannot become restrictions through a
+    # bare conjunction. Require an explicit academic/admission context.
+    if topic and topic.casefold() in {"profil", "lokasi", "tema", "program kerja", "berkas", "biaya"} and not (
+        PROGRAM_SCOPE.search(quote) or ADMISSION_CONTEXT.search(quote)
+    ):
+        return False
+
+    def list_gap(start, end):
+        gap = quote[start:end]
+        if re.search(r"[.!?;]", gap):
+            return False
+        preceding = [(a,b) for a,b,_ in spans if start <= a and b <= end]
+        # A parenthesized list after a named excluded target introduces a
+        # different scope, e.g. 'selain Medika (Agro, Soshum, Saintek)'.
+        if preceding and any(c in gap for c in "()[]"):
+            return False
+        for a,b in reversed(preceding):
+            gap = gap[:a-start] + " " * (b-a) + gap[b-start:]
+        gap = SCOPE_WORDS.sub(" ", gap)
+        return not re.search(r"\w", gap)
+
+    for start,end,name in spans:
+        if name.casefold() != target.casefold():
+            continue
+        for marker in EXCLUSION_BEFORE.finditer(quote, 0, start):
+            if not list_gap(marker.end(), start):
+                continue
+            if marker.group().casefold() == "kecuali" and quote[:marker.start()].strip(" :(-") and not (
+                ADMISSION_CONTEXT.search(quote[:marker.start()]) or PROGRAM_SCOPE.search(quote[:marker.start()])
+            ):
+                continue
+            if marker.group().casefold() == "selain":
+                if not ADMISSION_CONTEXT.search(quote[:marker.start()]):
+                    continue
+                if ADDITIVE.search(quote[end:]):
+                    continue
+            # 'Tidak menerima X di divisi Y' is not a team-wide exclusion.
+            if scope != "division" and re.search(r"(?i)\b(?:untuk|di|pada)\s+divisi\b",quote[end:]):
+                continue
+            return True
+        for marker in EXCLUSION_AFTER.finditer(quote, end):
+            if list_gap(end,marker.start()):
+                if scope != "division" and re.search(r"(?i)\b(?:untuk|di|pada)\s+divisi\b",quote[marker.end():]):
+                    continue
+                return True
+    return False
+
+
 def _mask(text, spans):
     chars = list(text)
     for start, end in spans:
@@ -1019,6 +1107,9 @@ def _emit_round_cohort(clause, heading, source, topic, page, state):
 def _add_rule(state, scope, target, rule, evidence, order=None):
     if scope not in SCOPES or rule not in RULES:
         return
+    if rule == "excluded" and scope in ("program", "faculty", "cluster", "division"):
+        if not exclusion_supported(evidence.get("quote", ""), scope, target, idx=state.get("idx"), topic=evidence.get("topic")):
+            return
     if scope == "program" and target:
         state["mentioned_programs"].add(target)
     if scope == "cluster" and target:
@@ -1084,6 +1175,7 @@ def enrich(item, catalog=None):
         catalog = _load_default_catalog()
     idx = _index(catalog)
     state = {
+        "idx": idx,
         "rules": [],
         "seen": set(),
         "mentioned_programs": set(),

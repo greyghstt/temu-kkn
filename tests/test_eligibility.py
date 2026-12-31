@@ -69,13 +69,45 @@ class EligibilityTest(unittest.TestCase):
         for text in (
             "Tidak menerima mahasiswa ELINS",
             "Bukan untuk ELINS",
-            "Selain ELINS",
+            "Semua prodi selain ELINS",
             "ELINS tidak diterima",
             "ELINS dikecualikan",
         ):
             r = run(text)
             self.assertEqual(r["excludedPrograms"], [ELINS], text)
             self.assertEqual(r["requiredPrograms"], [], text)
+
+    def test_exclusion_requires_admission_not_descriptive_conjunction(self):
+        for topic, text in (
+            ("Profil", "Selain sektor pertanian dan pariwisata, Kecamatan Contoh juga dikenal sebagai sentra produksi buah."),
+            ("Divisi", "Selain itu, divisi Humas juga memiliki tanggung jawab untuk memberikan informasi."),
+            ("Berkas", "Bagi pendaftar divisi selain Divisi DDE yang hendak mengirimkan portofolio tetap dipersilahkan."),
+            ("Prodi", "Selain ELINS"),
+            ("Prodi", "ELINS tidak diutamakan"),
+            ("Profil", "Semua sektor kecuali pariwisata memiliki fasilitas yang baik."),
+        ):
+            item={"guideFacts":[{"topic":topic,"text":text,"page":3}]}
+            rules=enrich(item)["eligibilityRules"]
+            self.assertFalse([r for r in rules if r["rule"]=="excluded"], text)
+
+    def test_exclusion_target_does_not_leak_into_positive_parenthesized_list(self):
+        items=(
+            ("Untuk Kluster Lainnya Selain Medika (Agro, Soshum, Saintek)", {"Medika"}),
+            ("Dicari mahasiswa dari jurusan apapun (selain Medika) yang punya skill editing", {"Medika"}),
+            ("Tidak menerima prodi ELINS, Teknik Elektro", {ELINS, "Teknik Elektro"}),
+        )
+        for text,expected in items:
+            result=run(text)
+            self.assertEqual({r["target"] for r in result["eligibilityRules"] if r["rule"]=="excluded"},expected,text)
+
+    def test_old_exclusion_never_overrides_verified_open_all(self):
+        item={"body":"Terbuka untuk semua prodi", "excludedPrograms":["Pariwisata"],
+              "guideFacts":[{"topic":"Profil","page":3,"text":"Selain sektor pertanian dan pariwisata, desa ini juga menghasilkan nanas."}],
+              "semanticProfile":{"eligibility":[{"scope":"program","target":"Pariwisata","rule":"excluded","text":"Pariwisata tidak diterima","ref":"page:x:3","quote":"Selain sektor pertanian dan pariwisata, desa ini juga menghasilkan nanas."}]}}
+        prepare(item)
+        self.assertTrue(item["allPrograms"])
+        self.assertEqual(item["excludedPrograms"], [])
+        self.assertFalse(any(r["rule"]=="excluded" for r in item["eligibilityRules"]))
 
     def test_negative_scope_per_clause(self):
         r = run("ELINS diutamakan, kecuali Teknik Elektro")
@@ -323,7 +355,8 @@ class EligibilityTest(unittest.TestCase):
             "posterFacts": [{"text": "Poster"}],
         }
         prepare(item)
-        self.assertEqual(item["excludedPrograms"], ["Teknik Elektro"])
+        # An ungrounded legacy exclusion must not survive raw source validation.
+        self.assertEqual(item["excludedPrograms"], [])
         self.assertEqual(item["requiredPrograms"], ["Ilmu Komputer"])
         self.assertEqual(item["preferredPrograms"], [ELINS])
         self.assertEqual(item["programs"], sorted([ELINS, "Ilmu Komputer"]))

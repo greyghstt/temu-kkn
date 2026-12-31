@@ -821,6 +821,8 @@ def _eligibility_section(item, facts):
                     text = "Semua prodi dapat mendaftar."
                 elif scope == "cluster" and target:
                     text = f"Semua prodi dalam klaster {target} dapat mendaftar."
+                elif scope == "cluster":
+                    text = "Semua klaster dapat mendaftar."
                 else:
                     text = f"{_scope_label(scope)} {target or ''} dapat mendaftar.".strip()
                 rows.append(f'<p class="elig-plain">{_e(text)}</p>')

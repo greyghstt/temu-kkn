@@ -37,7 +37,7 @@ PYTHON
 python3 "$PROJECT/tests/browser/check.py" "$TMP"
 python3 "$PROJECT/tests/browser/publiccheck.py" "$TMP"
 python3 "$PROJECT/tests/browser/cohort.py" "$TMP"
-python3 "$PROJECT/tests/browser/integrity.py" "$TMP"
+python3 "$PROJECT/tests/browser/integrity.py" "$TMP" "$SNAP"
 test -f "$TMP/index.html" && test -f "$TMP/healthz"
 find "$TMP" -type d -exec chmod 755 {} +
 find "$TMP" -type f -exec chmod 644 {} +

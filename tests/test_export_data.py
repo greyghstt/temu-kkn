@@ -156,6 +156,8 @@ class ExportTest(unittest.TestCase):
     def test_negative_scope(self):
         self.assertFalse(academic("Tidak terbuka untuk semua prodi")[3])
         self.assertTrue(academic("Terbuka untuk seluruh program studi")[3])
+        self.assertEqual(academic("Selain sektor pertanian dan pariwisata, desa ini juga dikenal sebagai sentra buah")[1], [])
+        self.assertEqual(academic("Semua prodi selain Pariwisata")[1], ["Pariwisata"])
 
     def test_no_unsafe_guide_snippet(self):
         text = "Guidebook: https://bit.ly/GuidebookA"

@@ -1239,6 +1239,7 @@ def classify(text, kind):
 
 
 def academic(text):
+    from eligibility import exclusion_supported
     academic = re.split(
         r"\b(?:narahubung|contact person|cp\s*:|hubungi kami)", text, flags=re.I
     )[0]
@@ -1273,7 +1274,10 @@ def academic(text):
                 line[: match.start()],
                 re.I,
             ):
-                excluded.add(value)
+                if exclusion_supported(line, "program", value, CATALOG):
+                    excluded.add(value)
+                # An unsupported negative mention is not an acceptance either.
+                continue
             elif re.search(
                 r"program kerja|program unggulan|bidang keahlian|lokasi|destinasi|pariwisata prioritas|berbasis|potensi|tema|strategis|pariwisata super|wisata alam|ekonomi kreatif|pemberdayaan|kesempatan belajar",
                 line,

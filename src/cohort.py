@@ -7,7 +7,7 @@ BY_NAME = {key.casefold(): entry['name'] for entry in CATALOG for key in [entry[
 
 
 def prepare(item):
-    from eligibility import enrich
+    from eligibility import enrich, exclusion_supported
     flags = enrich(item, CATALOG)
 
     def canonical(values):
@@ -27,7 +27,10 @@ def prepare(item):
     existing_all = bool(item.get('allPrograms'))
     existing_clusters = set(item.get('mentionedClusters') or [])
 
-    excluded = existing_excluded | canonical(flags['excludedPrograms'])
+    # Legacy arrays have no source proof. When source text exists, only
+    # verified structured exclusions may affect filtering and public output.
+    has_raw_evidence = bool(item.get('body') or item.get('text') or item.get('guideFacts') or item.get('posterFacts'))
+    excluded = canonical(flags['excludedPrograms']) | (set() if has_raw_evidence else existing_excluded)
     preferred = (existing_preferred | canonical(flags['preferredPrograms'])) - excluded
     required = (
         existing_required | canonical(flags['requiredPrograms'])
@@ -40,12 +43,6 @@ def prepare(item):
         | existing_programs
     ) - excluded
     programs = required | preferred
-    has_raw_evidence = bool(
-        item.get('body')
-        or item.get('text')
-        or item.get('guideFacts')
-        or item.get('posterFacts')
-    )
     # Structured eligibility rules from raw sources are authoritative; legacy
     # broad flags may have matched scoped phrases such as "Soshum — semua prodi".
     all_programs = (
@@ -69,6 +66,8 @@ def prepare(item):
         rules = []
         seen = set()
         for f in semantic["eligibility"]:
+            if f["rule"] == "excluded" and not exclusion_supported(f["quote"], f["scope"], f["target"], CATALOG):
+                continue
             key = (f["scope"], f["target"], f["rule"])
             if key in seen: continue
             seen.add(key)
