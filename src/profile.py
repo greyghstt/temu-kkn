@@ -423,7 +423,7 @@ def _switch(has_divisi, has_program=False):
         ("#prodi", "Prodi"),
         ("#jadwal", "Jadwal"),
         ("#syarat", "Syarat"),
-        ("#berkas", "Berkas & biaya"),
+        ("#berkas", "Berkas"),
     ]
     if has_divisi:
         links.append(("#divisi", "Divisi"))
@@ -864,20 +864,8 @@ def _eligibility_section(item, facts):
 
 def _berkas_section(facts):
     berkas = facts.get("Berkas") or []
-    biaya = facts.get("Biaya") or []
-    berkas_html = (
-        _fact_list(berkas) if berkas else '<p class="empty">Belum ada informasi.</p>'
-    )
-    biaya_html = (
-        _fact_list(biaya)
-        if biaya
-        else '<p class="empty">Biaya belum diketahui.</p>'
-    )
-    body = (
-        f'<div class="fact-group"><h3>Berkas</h3>{berkas_html}</div>'
-        f'<div class="fact-group" id="biaya"><h3>Biaya</h3>{biaya_html}</div>'
-    )
-    return _section("berkas", "Berkas dan biaya", body)
+    body = _fact_list(berkas) if berkas else '<p class="empty">Belum ada informasi.</p>'
+    return _section("berkas", "Berkas pendaftaran", body)
 
 
 def _divisi_section(item, facts):
@@ -1030,7 +1018,7 @@ def detail(item, ctx):
     semantic = item.get("semanticProfile")
     facts = {}
     if isinstance(semantic, dict):
-        for category, key in (("Syarat","requirements"),("Berkas","documents"),("Biaya","costs"),("Program kerja","programs")):
+        for category, key in (("Syarat","requirements"),("Berkas","documents"),("Program kerja","programs")):
             facts[category] = [{"text":x["text"]} for x in semantic.get(key, [])]
     # Do not turn ungrouped guidebook snippets into applicant-facing claims.
     # Preserve the raw source and link below, and show only typed profile facts.

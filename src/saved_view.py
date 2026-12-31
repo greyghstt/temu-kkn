@@ -87,7 +87,6 @@ def render(ctx):
    <fieldset class="filter-group"><legend>Jenis dan tema</legend>
     {option("kind", "Jenis pengumuman", [i["kindLabel"] for i in items])}
     {option("topic", "Isi panduan", [v for i in items for v in i["topics"]])}
-    <label class="tick"><input type="checkbox" id="cost"> Ada biaya</label>
    </fieldset>
    <fieldset class="filter-group"><legend>Panduan dan jadwal</legend>
      <label class="tick"><input type="checkbox" id="guide"> Ada panduan</label>

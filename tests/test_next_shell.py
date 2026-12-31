@@ -108,9 +108,15 @@ class NextShellTest(unittest.TestCase):
         }
         filter_ids = set(ids) - structural
         self.assertTrue(filter_ids <= names, filter_ids - names)
-        self.assertTrue({"eligibility", "degree", "schedule", "cost"} <= set(ids))
+        self.assertTrue({"eligibility", "degree", "schedule"} <= set(ids))
         self.assertIn('data-degree="S1"', html)
         self.assertIn('data-degree="D4"', html)
+        self.assertNotIn("cost", names)
+        self.assertNotIn('id="cost"', html)
+        from saved_view import render
+        self.assertNotIn('id="cost"', render(vars(b)))
+        self.assertNotIn('["Biaya",', (ROOT / "assets/saved.js").read_text())
+        self.assertNotIn("v.cost", script)
 
     def test_status_date_only_and_future_logic(self):
         future = item(starts="2026-12-28", deadline="2027-01-02")

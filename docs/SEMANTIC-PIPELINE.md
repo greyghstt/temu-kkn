@@ -54,3 +54,5 @@ Nomor urutan hasil ekstraksi atau daftar biasa bukan peringkat prioritas. Simpan
 - Nama wilayah yang pendek memerlukan bukti tambahan: tautan rekrutmen yang sama dan kontak yang sama, atau pengumuman nyaris identik dengan kontak dan lokasi sama. Nama wilayah saja tidak cukup.
 - Pertahankan semua ID pengumuman, pilih pengumuman terbaru sebagai entri utama, isi lokasi/periode yang hilang dari bukti sebelumnya secara terbatas, dan jangan menimpa status penutupan dengan tenggat lama. Profil gabungan diproses kembali melalui antrean yang sama.
 - Regresi: Amerta Lincara vs Marga Amerta, Samosir, nama berbeda, periode/provinsi/kabupaten berbeda, kandidat ambigu, sumber tanpa nama, dan status terbaru. Tes dijalankan sebelum build dan rilis.
+
+Antarmuka 31 Desember: filter biaya, bagian biaya, dan baris biaya dalam perbandingan dihapus. Berkas pendaftaran tetap tersedia. Fakta biaya dalam data terstruktur tetap disimpan agar tidak kehilangan informasi sumber; penghapusan dari UI bukan pernyataan bahwa KKN gratis.

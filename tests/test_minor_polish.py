@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from profile import _eligibility_section, _divisi_section
+from profile import _eligibility_section, _divisi_section, _berkas_section, _switch
 from eligibility import enrich
 from cohort import prepare
 from build_site import eligibility_rows
@@ -23,3 +23,11 @@ class MinorPolish(unittest.TestCase):
         prepare(item)
         self.assertTrue(any(r["scope"]=="division" for r in item["eligibilityRules"]))
         self.assertIn("Gizi",item["preferredPrograms"])
+    def test_documents_section_without_cost_interface(self):
+        for facts in ({}, {"Berkas":[{"text":"KTM"}],"Biaya":[{"text":"Rp500.000"}]}):
+            html=_berkas_section(facts)
+            self.assertIn("Berkas pendaftaran",html)
+            self.assertNotIn("Biaya",html)
+            self.assertNotIn("Rp500.000",html)
+        self.assertIn("KTM",_berkas_section({"Berkas":[{"text":"KTM"}]}))
+        self.assertNotIn("biaya",_switch(False).casefold())

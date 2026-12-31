@@ -276,7 +276,6 @@ def filters_home():
   <fieldset class="filter-group"><legend>Jenis dan tema</legend>
    {option("kind", "Jenis pengumuman", [i["kindLabel"] for i in items])}
    {option("topic", "Tema program", [i.get("theme") for i in items])}
-   <label class="tick"><input type="checkbox" id="cost"> Ada biaya</label>
   </fieldset>
   <fieldset class="filter-group"><legend>Panduan dan jadwal</legend>
    <label class="tick"><input type="checkbox" id="guide"> Ada panduan</label>

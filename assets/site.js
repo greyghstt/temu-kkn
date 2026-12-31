@@ -309,7 +309,6 @@ const names = atlas
       "topic",
       "degree",
       "schedule",
-      "cost",
       "sort",
       ...(saved ? ["stage"] : []),
     ];
@@ -687,7 +686,6 @@ function matches(i, v) {
   if (v.apply && !i.applyUrl) return false;
   if (v.schedule && !(i.deadline || i.starts || (i.events || []).length))
     return false;
-  if (v.cost && !i.cost) return false;
   return true;
 }
 function sync() {
@@ -743,7 +741,6 @@ const filterNames = {
   ai: "Ada informasi",
   schedule: "Ada jadwal",
   degree: "Jenjang",
-  cost: "Biaya",
   stage: "Status lamaran",
 };
 const fitLabels = {

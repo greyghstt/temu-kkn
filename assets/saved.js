@@ -375,22 +375,6 @@
     if (!parts.length && mentioned.length) parts.push("Prodi tertentu: " + short(mentioned));
     return parts.join(" · ") || "Belum disebut";
   };
-  const costText = (i) => {
-    const c = i.cost;
-    if (c === 0 || c === "0") return "Gratis";
-    if (typeof c === "string") {
-      const t = c.trim();
-      if (!t) return "Belum diketahui";
-      if (/^(gratis|free|rp\s*0|0)$/i.test(t)) return "Gratis";
-      return t;
-    }
-    if (typeof c === "number") return c > 0 ? "Rp" + c.toLocaleString("id-ID") : "Gratis";
-    if (c && typeof c === "object") {
-      const s = c.label || c.text || c.amount || "";
-      if (s) return costText({ cost: s });
-    }
-    return "Belum diketahui";
-  };
   const docsText = (i) => {
     const d = i.documents || i.requirements || i.berkas;
     if (Array.isArray(d)) return d.filter(Boolean).join(", ") || "Belum ada informasi";
@@ -806,7 +790,6 @@
         ],
         ["Periode", (i) => (i.period ? "Periode " + i.period : "Belum ada informasi")],
         ["Ketentuan prodi", (i) => eligSummary(i)],
-        ["Biaya", (i) => costText(i)],
         ["Divisi", (i) => (i.roles || []).join(", ") || "Belum ada informasi"],
         ["Tenggat", (i) => deadlineCompare(i)],
         ["Dokumen", (i) => docsText(i)],
