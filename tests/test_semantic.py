@@ -124,6 +124,46 @@ class SemanticTest(unittest.TestCase):
             result=validate({"eligibility":[dict(scope=scope,target=target,rule="excluded",text=quote,ref="post:x",quote=quote)]},{"post:x":quote})
             self.assertEqual(bool(result["eligibility"]),expected,quote+" "+target)
 
+    def test_source_named_missing_location_and_period_merge(self):
+        a=dict(id="a",title="Amerta Lincara",year=2027,period=None,province=None,
+               publishedAt="2026-12-12",body="Terima kasih telah mendaftar Amerta Lincara",status="closed")
+        b=dict(a,id="b",province="Jawa Timur",location="Kecamatan Licin, Kabupaten Banyuwangi, Jawa Timur",
+               publishedAt="2026-12-30",body="Open recruitment AMERTA LINCARA 2027",deadline="2026-12-30")
+        c=dict(b,id="c",title="Marga Amerta",body="Marga Amerta 2027")
+        result=merge_groups({"a":[dict(a)],"b":[dict(b)],"c":[dict(c)]})
+        self.assertEqual(set(result),{"b","c"})
+        self.assertEqual({i["latestId"] for i in result["b"]},{"b"})
+        self.assertEqual(result["b"][0]["deadline"],"2026-12-30")
+        self.assertEqual(len(merge_groups({"a":[dict(a,body="Pendaftaran selesai")],"b":[dict(b)]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a,province="Bali")],"b":[dict(b)]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a,period=4)],"b":[dict(b,period=2)]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a,location="Kabupaten Karangasem")],"b":[dict(b)]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a,year=2028)],"b":[dict(b)]})),2)
+
+    def test_single_word_identity_requires_shared_contact_and_recruitment_link(self):
+        a=dict(id="a",title="Samosir",year=2027,province="Sumatera Utara",period=None,publishedAt="2026-11-30",body="Open recruitment Samosir https://bit.ly/SamosirForm",_contacts=["contact"])
+        b=dict(a,id="b",publishedAt="2026-12-02",body="Last call Samosir https://bit.ly/SamosirForm")
+        self.assertEqual(len(merge_groups({"a":[dict(a)],"b":[dict(b)]})),1)
+        self.assertEqual(len(merge_groups({"a":[dict(a)],"b":[dict(b,_contacts=["other"])]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a)],"b":[dict(b,body="Samosir https://bit.ly/OtherForm")]})),2)
+        self.assertEqual(len(merge_groups({"a":[dict(a)],"b":[dict(b,province="Bali")]})),2)
+
+    def test_incomplete_identity_cannot_bridge_different_provinces(self):
+        a=dict(id="a",title="Tim Langit Biru",year=2027,period=2,province="Bali",body="Tim Langit Biru 2027",publishedAt="2026-12-10")
+        b=dict(a,id="b",province="Jawa Timur")
+        c=dict(a,id="c",province=None,period=None,publishedAt="2026-12-11")
+        self.assertEqual(len(merge_groups({"a":[dict(a)],"b":[dict(b)],"c":[dict(c)]})),3)
+
+    def test_newest_incomplete_post_retains_stable_location_not_old_deadline(self):
+        a=dict(id="a",title="Amerta Lincara",year=2027,period=2,province="Jawa Timur",location="Kabupaten Banyuwangi, Jawa Timur",body="Amerta Lincara 2027",publishedAt="2026-12-01",status="open",deadline="2026-12-20")
+        b=dict(a,id="b",province=None,location=None,period=None,publishedAt="2026-12-12",status="closed",deadline=None)
+        result=merge_groups({"a":[a],"b":[b]})["b"][0]
+        self.assertEqual(result["province"],"Jawa Timur")
+        self.assertEqual(result["location"],"Kabupaten Banyuwangi, Jawa Timur")
+        self.assertEqual(result["period"],2)
+        self.assertEqual(result["status"],"closed")
+        self.assertIsNone(result["deadline"])
+
     def test_merged_profile_is_not_current_until_consolidated(self):
         a=dict(id="a",title="Toba Nabasa",year=2027,period=2,province="Sumatera Utara",kind="recruitment",publishedAt="2026-12-01",semanticStatus="model")
         b=dict(a,id="b",publishedAt="2026-12-02")

@@ -46,3 +46,11 @@ Gunakan panduan [klasifikasi rekrutmen dan rekonsiliasi](RECRUITMENT-INTENT.md).
 
 ### Ketentuan akademik dan divisi
 Nomor urutan hasil ekstraksi atau daftar biasa bukan peringkat prioritas. Simpan prioritas sebagai kategori, dengan urutan eksplisit tidak diasumsikan. Pisahkan program studi, klaster, dan fakultas dari kebutuhan divisi; pertahankan fakta divisi yang eksplisit walaupun profil akademik AI tersedia. Penyebutan prodi saja bukan bukti syarat. Tampilan pesan asli menghapus tanda bintang WhatsApp tanpa mengubah arsip sumber.
+
+### Deduplikasi identitas (31 Desember 2026)
+
+- Nama lengkap yang sama wajib muncul di sumber masing-masing sebelum menghubungkan pengumuman yang kehilangan lokasi atau periode. Batasi pada tahun yang sama dan jarak publikasi 60 hari.
+- Cocokkan data dengan identitas yang lebih lengkap terlebih dahulu. Jangan gabungkan jika tahun, periode, provinsi, atau kabupaten yang diketahui bertentangan. Jika lebih dari satu kandidat masuk akal, pertahankan entri terpisah.
+- Nama wilayah yang pendek memerlukan bukti tambahan: tautan rekrutmen yang sama dan kontak yang sama, atau pengumuman nyaris identik dengan kontak dan lokasi sama. Nama wilayah saja tidak cukup.
+- Pertahankan semua ID pengumuman, pilih pengumuman terbaru sebagai entri utama, isi lokasi/periode yang hilang dari bukti sebelumnya secara terbatas, dan jangan menimpa status penutupan dengan tenggat lama. Profil gabungan diproses kembali melalui antrean yang sama.
+- Regresi: Amerta Lincara vs Marga Amerta, Samosir, nama berbeda, periode/provinsi/kabupaten berbeda, kandidat ambigu, sumber tanpa nama, dan status terbaru. Tes dijalankan sebelum build dan rilis.

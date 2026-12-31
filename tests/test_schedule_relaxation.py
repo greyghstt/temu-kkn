@@ -61,7 +61,8 @@ class ScheduleRelaxationTest(unittest.TestCase):
         self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,location="Desa lain")]})),2)
         self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,period=4)]})),2)
         latest=dict(old,id="c",publishedAt="2026-12-22")
-        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,period=4)],"c":[latest]})),2)
+        # Incomplete period fits two distinct confirmed periods: do not pick arbitrarily.
+        self.assertEqual(len(merge_groups({"a":[dict(new)],"b":[dict(old,period=4)],"c":[latest]})),3)
 
     def test_provider_alternation(self):
         self.assertEqual(retry_provider("vansrouter"),"vansrouter")

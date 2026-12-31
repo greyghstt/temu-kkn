@@ -521,11 +521,12 @@ def merge_groups(groups):
     """Collapse confirmed same team/year/period/location, retain post IDs.
 
     Confirm named teams by period/province, shared source, or team social
-    identity for teasers. Near-identical direct recruitment requires shared
-    contact and exact location. Conflicting known periods never merge.
+    identity. Bridge missing geography/period only with source-confirmed
+    distinctive names or other strong evidence. Never merge conflicting
+    years, known periods or provinces.
     """
     from recruitment import direct_repost
-    from export_data import is_known_name
+    from export_data import is_known_name, URL
     def confirmed_name(i):
         title=i.get("title") or ""
         return normalized(title) if is_known_name(title) and name_ok(title) else ""
@@ -541,10 +542,42 @@ def merge_groups(groups):
         return key if key and key!=normalized(i.get("province") or "") else ""
     def close_in_time(a,b):
         from datetime import date
-        try:return 0 <= (date.fromisoformat(b["publishedAt"][:10])-date.fromisoformat(a["publishedAt"][:10])).days <= 60
+        try:return abs((date.fromisoformat(b["publishedAt"][:10])-date.fromisoformat(a["publishedAt"][:10])).days) <= 60
         except (KeyError,TypeError,ValueError):return False
+    def words(text):
+        return " ".join(re.findall(r"[^\W_]+",str(text or "").casefold()))
+    def named_in_source(group):
+        title=words(group[0].get("title"))
+        return (len(title.split())>=2 and bool(confirmed_name(group[0]))
+                and any(" "+title+" " in " "+words(i.get("body"))+" " for i in group))
+    def districts(group):
+        # Explicit administrative labels only; broad province names do not
+        # constitute a different district from a missing district.
+        return {normalized(m[1]) for i in group for m in
+                re.finditer(r"(?i)\b(?:kabupaten|kab\.?|kota)\s+([^,;]+)",str(i.get("location") or ""))}
+    def repost(a,b):
+        from difflib import SequenceMatcher
+        if not precise_place(a) or precise_place(a)!=precise_place(b):return False
+        if not set(a.get("_contacts",[]))&set(b.get("_contacts",[])):return False
+        x,y=words(a.get("body")),words(b.get("body"))
+        return min(len(x),len(y))>150 and SequenceMatcher(None,x,y,autojunk=False).ratio()>=.92
+    def recruitment_links(group):
+        from urllib.parse import urlsplit
+        links=set()
+        for i in group:
+            for raw in [i.get("applyUrl"),i.get("guideUrl"),*URL.findall(i.get("body") or "")]:
+                if not raw:continue
+                url=urlsplit(raw.rstrip(".,;)"))
+                if url.hostname in {"bit.ly","s.id","forms.gle","docs.google.com","drive.google.com","tinyurl.com","ugm.id"} and url.path.strip("/"):
+                    links.add((url.hostname,url.path))
+        return links
+    def anchor(group):
+        i=group[0]
+        return (bool(i.get("period"))+bool(i.get("province")),i.get("publishedAt") or "")
     clusters=[]
-    for group in sorted(groups.values(),key=lambda g:g[0].get("publishedAt") or "",reverse=True):
+    # Complete anchors first: an incomplete announcement must not bridge
+    # two distinct known campaigns. Ambiguous matches stay separate.
+    for group in sorted(groups.values(),key=anchor,reverse=True):
         a=group[0]
         matches=[]
         for cluster in clusters:
@@ -553,6 +586,11 @@ def merge_groups(groups):
             known_periods={g[0].get("period") for g in cluster if g[0].get("period") is not None}
             p1=a.get("period")
             if p1 is not None and known_periods and known_periods!={p1}:continue
+            known_provinces={i.get("province") for g in cluster for i in g if i.get("province")}
+            own_provinces={i.get("province") for i in group if i.get("province")}
+            if known_provinces and own_provinces and known_provinces!=own_provinces:continue
+            own_districts,other_districts=districts(group),districts([i for g in cluster for i in g])
+            if own_districts and other_districts and own_districts.isdisjoint(other_districts):continue
             an,bn=confirmed_name(a),confirmed_name(b)
             same_name=bool(an and an==bn)
             same_province=bool(a.get("province") and a["province"]==b.get("province"))
@@ -574,7 +612,21 @@ def merge_groups(groups):
                 # never simply because the province matches.
                 if teaser(a) and not teaser(b) and same_province and precise_place(a) and precise_place(a)==precise_place(b) and close_in_time(a,b):
                     matches.append(cluster);continue
-            if direct_repost(a,b):
+            # Shared contact plus same recruitment link from the source
+            # disambiguates even a single-word regional team (e.g. Samosir).
+            contacts={c for i in group for c in i.get("_contacts",[])}
+            if same_name and same_province and close_in_time(a,b) and contacts:
+                if any(contacts & {c for i in g for c in i.get("_contacts",[])} and recruitment_links(group) & recruitment_links(g) for g in cluster):
+                    matches.append(cluster);continue
+            if not (an and bn and an!=bn) and any(direct_repost(a,g[0]) or repost(a,g[0]) for g in cluster):
+                matches.append(cluster);continue
+            # The exact full team name independently appears in both original
+            # announcements, within one cycle. Missing fields are not conflicts.
+            # Do not use fuzzy names, generic geographic labels or a shared word.
+            if same_name and (not same_province or not p1 or not known_periods):
+                if named_in_source(group) and any(named_in_source(g) and close_in_time(a,g[0]) for g in cluster):
+                    matches.append(cluster);continue
+            if same_name and same_social and close_in_time(a,b):
                 matches.append(cluster);continue
             if not same_name or not same_province:continue
             same_period=p1 is not None and p1 in known_periods
@@ -587,6 +639,7 @@ def merge_groups(groups):
         else:clusters.append([group])
     out={}
     for cluster in clusters:
+        cluster.sort(key=lambda g:g[0].get("publishedAt") or "",reverse=True)
         merged=sorted((i for g in cluster for i in g),key=lambda i:i.get("publishedAt") or "",reverse=True)
         latest=merged[0]
         if len(cluster)>1:
@@ -613,6 +666,12 @@ def merge_groups(groups):
             if not latest.get("period"):
                 periods={i.get("period") for i in merged if i.get("period")}
                 if len(periods)==1:latest["period"]=periods.pop()
+            if not latest.get("province"):
+                provinces={i.get("province") for i in merged if i.get("province")}
+                if len(provinces)==1:latest["province"]=provinces.pop()
+            if not latest.get("location") or normalized(latest["location"])==normalized(latest.get("province")):
+                location=next((i["location"] for i in merged[1:] if precise_place(i)),None)
+                if location:latest["location"]=location
             # Fill only stable descriptive sections, never old eligibility.
             p=latest.get("semanticProfile") or {}
             for old in merged[1:]:
