@@ -49,6 +49,12 @@ function contactLabel(contacts,index){
    assert.equal(await links.count(),multi.contacts.length);
    assert.equal(await p.locator('a[href^="https://wa.me/"]').count(),multi.contacts.length,"only CP buttons link to WhatsApp");
    assert(await p.locator(".actions .action-divider").isVisible(),"divider separates CP group");
+   {
+    const actionsBox=await p.locator(".actions").boundingBox();
+    const cpBox=await p.locator(".actions .cp-group").boundingBox();
+    assert(actionsBox&&cpBox,"action and CP boxes available");
+    assert(Math.abs((actionsBox.x+actionsBox.width)-(cpBox.x+cpBox.width))<=2,"CP group is flush right in action row");
+   }
    const visible=await p.locator(".actions").innerText();
    for(const c of multi.contacts){
     assert(!visible.includes(c.wa)&&!visible.includes("0"+c.wa.slice(2)),"phone digits stay out of visible CP text");

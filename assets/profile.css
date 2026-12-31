@@ -265,13 +265,14 @@ body[data-view="detail"] .paper.profile .action-divider {
   align-self: stretch;
   min-height: 44px;
   width: 1px;
-  margin: 0 2px;
+  margin: 0 2px 0 auto;
   background: var(--line);
 }
 body[data-view="detail"] .paper.profile .cp-group {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
