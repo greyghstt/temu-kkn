@@ -1,5 +1,6 @@
 """Full-page team profile renderer. Public projection only."""
 
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 import re
@@ -398,17 +399,47 @@ def _contacts_group(item, ctx):
         return ""
     icon_fn = ctx.get("icon")
     icon_html = icon_fn("whatsapp") if callable(icon_fn) else ""
-    generic_total = sum(1 for contact in contacts if not contact.get("role"))
+    total = len(contacts)
+    roles = [contact.get("role") for contact in contacts]
+    cluster_layout = total > 1 and all(roles)
+    generic_total = sum(1 for role in roles if not role)
+    has_cluster = any(roles)
+    if total == 1:
+        layout = "single"
+        caption = "1 CP"
+    elif cluster_layout:
+        layout = "cluster"
+        caption = f"{total} CP per klaster"
+    elif not has_cluster:
+        layout = "generic"
+        caption = f"{total} CP"
+    else:
+        layout = "mixed"
+        caption = f"{total} CP"
+    role_counts = Counter(role for role in roles if role)
+    role_seen = Counter()
     generic_index = 0
     buttons = []
-    for contact in contacts:
-        role = contact.get("role")
+    for contact, role in zip(contacts, roles):
         if role:
-            label = role
+            role_seen[role] += 1
+            label = (
+                f"{role} {role_seen[role]}"
+                if role_counts[role] > 1
+                else role
+            )
+            spoken = f"Chat CP {label} via WhatsApp"
+        elif total == 1:
+            label = "Chat"
+            spoken = "Chat CP via WhatsApp"
         else:
             generic_index += 1
-            label = "Tim" if generic_total == 1 else f"Tim {generic_index}"
-        spoken = f"Chat CP {label} via WhatsApp"
+            if has_cluster:
+                label = "Tim" if generic_total == 1 else f"Tim {generic_index}"
+                spoken = f"Chat CP {label} via WhatsApp"
+            else:
+                label = f"CP {generic_index}"
+                spoken = f"Chat CP {generic_index} via WhatsApp"
         buttons.append(
             f'<a class="cp-button" href="{_e(wa_url(contact["wa"]))}" '
             'target="_blank" rel="noopener noreferrer nofollow" '
@@ -416,10 +447,13 @@ def _contacts_group(item, ctx):
             f'<span>{_e(label)}</span></a>'
         )
     return (
+        '<div class="cp-wrap">'
         '<span class="action-divider" aria-hidden="true"></span>'
-        '<div class="cp-group" role="group" aria-label="Kontak CP via WhatsApp">'
-        '<span class="cp-label">CP</span>'
+        f'<div class="cp-group" data-cp-layout="{layout}" role="group" '
+        'aria-label="Kontak CP via WhatsApp">'
+        f'<span class="cp-label">{_e(caption)}</span>'
         '<div class="cp-buttons">' + "".join(buttons) + "</div></div>"
+        "</div>"
     )
 
 

@@ -1,17 +1,67 @@
 const assert=require("node:assert/strict");
 const pw=require((process.env.KKN_MODULES||process.env.HOME+"/projects/grey-portfolio-rust/tests/node_modules")+"/playwright");
-function contactLabel(contacts,index){
- const genericTotal=contacts.filter(c=>!c.role).length;
+function expectation(contacts){
+ const total=contacts.length;
+ const roles=contacts.map(c=>c.role);
+ const clusterLayout=total>1&&roles.every(Boolean);
+ const hasCluster=roles.some(Boolean);
+ let layout,caption;
+ if(total===1){layout="single";caption="1 CP";}
+ else if(clusterLayout){layout="cluster";caption=total+" CP per klaster";}
+ else if(!hasCluster){layout="generic";caption=total+" CP";}
+ else{layout="mixed";caption=total+" CP";}
+ const roleCounts={},seen={};
+ for(const role of roles) if(role) roleCounts[role]=(roleCounts[role]||0)+1;
+ const genericTotal=roles.filter(r=>!r).length;
  let genericIndex=0;
- for(let i=0;i<contacts.length;i++){
-  if(contacts[i].role){
-   if(i===index) return contacts[i].role;
+ const pairs=[];
+ for(const role of roles){
+  if(role){
+   seen[role]=(seen[role]||0)+1;
+   const label=roleCounts[role]>1?role+" "+seen[role]:role;
+   pairs.push({label,aria:"Chat CP "+label+" via WhatsApp"});
+  }else if(total===1){
+   pairs.push({label:"Chat",aria:"Chat CP via WhatsApp"});
   }else{
    genericIndex++;
-   if(i===index) return genericTotal===1?"Tim":"Tim "+genericIndex;
+   if(hasCluster){
+    const label=genericTotal===1?"Tim":"Tim "+genericIndex;
+    pairs.push({label,aria:"Chat CP "+label+" via WhatsApp"});
+   }else{
+    pairs.push({label:"CP "+genericIndex,aria:"Chat CP "+genericIndex+" via WhatsApp"});
+   }
   }
  }
- throw new Error("contact index missing");
+ return {layout,caption,pairs};
+}
+async function checkTeam(p,team){
+ const exp=expectation(team.contacts);
+ await p.goto("/oprec/"+team.id+"/");
+ await p.locator("#profile-title").waitFor();
+ const group=p.locator(".actions .cp-group");
+ assert(await group.isVisible(),"CP group visible in action row");
+ assert.equal(await group.getAttribute("data-cp-layout"),exp.layout,"CP layout "+(team.title||team.id));
+ assert.equal((await group.locator(".cp-label").innerText()).trim(),exp.caption,"CP caption "+(team.title||team.id));
+ const links=group.locator(".cp-button");
+ assert.equal(await links.count(),exp.pairs.length,"button count "+(team.title||team.id));
+ assert.equal(await p.locator('a[href^="https://wa.me/"]').count(),exp.pairs.length,"WA links only in CP buttons");
+ assert.equal(await p.locator("#kontak").count(),0,"no separate Narahubung section");
+ assert.equal(await p.locator('a[href="#kontak"]').count(),0);
+ const visible=await p.locator(".actions").innerText();
+ for(const c of team.contacts){
+  assert(!visible.includes(c.wa)&&!visible.includes("0"+c.wa.slice(2)),"phone digits stay out of visible CP text");
+ }
+ const aria=await links.evaluateAll(as=>as.map(a=>a.getAttribute("aria-label")));
+ assert.equal(new Set(aria).size,aria.length,"accessible labels are unique");
+ for(let idx=0;idx<team.contacts.length;idx++){
+  const c=team.contacts[idx],a=links.nth(idx),pair=exp.pairs[idx];
+  assert.equal(await a.getAttribute("href"),"https://wa.me/"+c.wa);
+  assert.equal(await a.getAttribute("target"),"_blank");
+  const rel=(await a.getAttribute("rel"))||"";
+  for(const token of ["noopener","noreferrer","nofollow"]) assert(rel.includes(token));
+  assert.equal((await a.locator("span").innerText()).trim(),pair.label,"visible label "+(team.title||team.id));
+  assert.equal(aria[idx],pair.aria,"aria label "+(team.title||team.id));
+ }
 }
 (async()=>{
  const baseURL=process.argv[2];
@@ -35,58 +85,33 @@ function contactLabel(contacts,index){
      assert(!Object.hasOwn(c,"name"),"public contact must not carry a name");
     }
    }
-   const multi=teams.find(i=>i.contacts.length>=2&&i.contacts.some(c=>c.role))||teams[0];
-   const generic=teams.find(i=>i.contacts.every(c=>!c.role))||teams.find(i=>i.contacts.some(c=>!c.role));
-   await p.goto("/oprec/"+multi.id+"/");
-   await p.locator("#profile-title").waitFor();
-   assert(await p.locator(".actions .cp-group").isVisible(),"CP group is visible in action row");
-   assert(await p.locator(".actions .cp-group .cp-label").isVisible(),"CP label is visible");
-   assert.equal((await p.locator(".actions .cp-label").innerText()).trim(),"CP");
-   assert.equal(await p.locator("#kontak").count(),0,"no separate Narahubung section");
-   assert.equal(await p.locator('section#kontak').count(),0);
-   assert.equal(await p.locator('a[href="#kontak"]').count(),0);
-   const links=p.locator(".actions .cp-group .cp-button");
-   assert.equal(await links.count(),multi.contacts.length);
-   assert.equal(await p.locator('a[href^="https://wa.me/"]').count(),multi.contacts.length,"only CP buttons link to WhatsApp");
+   const single=teams.find(i=>i.contacts.length===1);
+   const genericPair=teams.find(i=>i.contacts.length===2&&i.contacts.every(c=>!c.role));
+   const clusterPair=teams.find(i=>i.contacts.length===2&&i.contacts.every(c=>c.role))
+     ||teams.find(i=>i.contacts.length>=2&&i.contacts.every(c=>c.role));
+   const clusterThree=teams.find(i=>i.contacts.length>=3&&i.contacts.every(c=>c.role));
+   const mixed=teams.find(i=>i.contacts.some(c=>c.role)&&i.contacts.some(c=>!c.role));
+   assert(single&&genericPair&&clusterPair,"dataset needs single, generic-pair and cluster CP cases");
+   const tested=[];
+   for(const [name,team] of [["single",single],["generic2",genericPair],["cluster2",clusterPair],["cluster3",clusterThree],["mixed",mixed]]){
+    if(!team) continue;
+    await checkTeam(p,team);
+    tested.push(name);
+   }
+   const main=clusterPair;
+   await p.goto("/oprec/"+main.id+"/");await p.locator("#profile-title").waitFor();
    assert(await p.locator(".actions .action-divider").isVisible(),"divider separates CP group");
-   {
-    const actionsBox=await p.locator(".actions").boundingBox();
-    const cpBox=await p.locator(".actions .cp-group").boundingBox();
-    assert(actionsBox&&cpBox,"action and CP boxes available");
-    assert(Math.abs((actionsBox.x+actionsBox.width)-(cpBox.x+cpBox.width))<=2,"CP group is flush right in action row");
-   }
-   const visible=await p.locator(".actions").innerText();
-   for(const c of multi.contacts){
-    assert(!visible.includes(c.wa)&&!visible.includes("0"+c.wa.slice(2)),"phone digits stay out of visible CP text");
-   }
-   const aria=await links.evaluateAll(as=>as.map(a=>a.getAttribute("aria-label")));
-   assert.equal(new Set(aria).size,aria.length,"accessible labels are unique");
-   for(let idx=0;idx<multi.contacts.length;idx++){
-    const c=multi.contacts[idx],a=links.nth(idx),label=contactLabel(multi.contacts,idx);
-    assert.equal(await a.getAttribute("href"),"https://wa.me/"+c.wa);
-    assert.equal(await a.getAttribute("target"),"_blank");
-    const rel=(await a.getAttribute("rel"))||"";
-    for(const token of ["noopener","noreferrer","nofollow"]) assert(rel.includes(token));
-    assert.equal((await a.locator("span").innerText()).trim(),label,"button label uses cluster or Tim, no name");
-    assert.equal(aria[idx],"Chat CP "+label+" via WhatsApp");
-   }
+   const actionsBox=await p.locator(".actions").boundingBox();
+   const cpBox=await p.locator(".actions .cp-group").boundingBox();
+   assert(actionsBox&&cpBox,"action and CP boxes available");
+   assert(Math.abs((actionsBox.x+actionsBox.width)-(cpBox.x+cpBox.width))<=2,"CP group is flush right in action row");
    const original=await p.locator("#asli .original").innerText();
-   assert(!original.includes(multi.contacts[0].wa),"raw announcement text stays redacted");
+   assert(!original.includes(main.contacts[0].wa),"raw announcement text stays redacted");
+   const links=p.locator(".actions .cp-group .cp-button");
    const [popup]=await Promise.all([context.waitForEvent("page"),links.first().click()]);
    await popup.waitForLoadState();
-   assert.equal(popup.url(),"https://wa.me/"+multi.contacts[0].wa,"WA button opens direct chat link");
+   assert.equal(popup.url(),"https://wa.me/"+main.contacts[0].wa,"WA button opens direct chat link");
    await popup.close();
-   if(generic){
-    await p.goto("/oprec/"+generic.id+"/");await p.locator("#profile-title").waitFor();
-    const genericLinks=p.locator(".actions .cp-group .cp-button");
-    assert.equal(await genericLinks.count(),generic.contacts.length);
-    for(let idx=0;idx<generic.contacts.length;idx++){
-     const label=contactLabel(generic.contacts,idx);
-     assert(label==="Tim"||/^Tim \d+$/.test(label),"generic contact uses Tim label");
-     assert.equal((await genericLinks.nth(idx).locator("span").innerText()).trim(),label);
-    }
-    assert((await p.locator(".actions .cp-group").innerText()).includes("CP"));
-   }
    const none=without[0];
    await p.goto("/oprec/"+none.id+"/");await p.locator("#profile-title").waitFor();
    assert.equal(await p.locator(".cp-group").count(),0,"no CP group without contact");
@@ -94,20 +119,24 @@ function contactLabel(contacts,index){
    assert.equal(await p.locator('a[href^="https://wa.me/"]').count(),0);
    for(const width of [320,390,1366]){
     await p.setViewportSize({width,height:844});
-    await p.goto("/oprec/"+multi.id+"/");await p.locator("#profile-title").waitFor();
+    await p.goto("/oprec/"+main.id+"/");await p.locator("#profile-title").waitFor();
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"no horizontal overflow at "+width);
-    for(let idx=0;idx<multi.contacts.length;idx++){
-     const box=await links.nth(idx).boundingBox();
-     assert(box&&box.height>=44,"touch target height at "+width);
+    const boxes=await p.locator(".actions .cp-group .cp-button").evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
+    assert.equal(boxes.length,main.contacts.length);
+    for(const box of boxes){
+     assert(box.height>=44,"touch target height at "+width);
      assert(box.x>=0&&box.x+box.width<=width+1,"button stays inside viewport at "+width);
     }
+    const actions=await p.locator(".actions").boundingBox();
+    const cp=await p.locator(".actions .cp-group").boundingBox();
+    assert(Math.abs((actions.x+actions.width)-(cp.x+cp.width))<=2,"CP group flush right at "+width);
     const div=await p.locator(".action-divider").boundingBox();
     assert(div,"divider visible at "+width);
     if(width<=390) assert(div.width>div.height,"horizontal divider on mobile");
     else assert(div.height>div.width,"vertical divider on desktop");
    }
    assert.deepEqual(errors,[]);
-   console.log(engine.name(),"contacts",teams.length,"teams /",teams.reduce((n,i)=>n+i.contacts.length,0),"buttons, CP action-row, clusters, divider, generic/none and mobile passed");
+   console.log(engine.name(),"contacts",teams.length,"teams /",teams.reduce((n,i)=>n+i.contacts.length,0),"buttons, layouts ["+tested.join(", ")+"], labels, divider, generic/none and mobile passed");
    await context.close();
   }finally{await browser.close();}
  }

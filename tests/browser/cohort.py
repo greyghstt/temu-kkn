@@ -1,10 +1,47 @@
 """Reject invalid counts and orphan groups before promotion."""
 
-import json, re, sys
+import html, json, re, sys
 from pathlib import Path
 from collections import Counter
 
 root = Path(sys.argv[1])
+
+
+def contact_expectation(contacts):
+    total = len(contacts)
+    roles = [c.get("role") for c in contacts]
+    cluster_layout = total > 1 and all(roles)
+    has_cluster = any(roles)
+    if total == 1:
+        layout, caption = "single", "1 CP"
+    elif cluster_layout:
+        layout, caption = "cluster", f"{total} CP per klaster"
+    elif not has_cluster:
+        layout, caption = "generic", f"{total} CP"
+    else:
+        layout, caption = "mixed", f"{total} CP"
+    role_counts = Counter(role for role in roles if role)
+    role_seen = Counter()
+    generic_total = sum(1 for role in roles if not role)
+    generic_index = 0
+    pairs = []
+    for role in roles:
+        if role:
+            role_seen[role] += 1
+            label = f"{role} {role_seen[role]}" if role_counts[role] > 1 else role
+            aria = f"Chat CP {label} via WhatsApp"
+        elif total == 1:
+            label, aria = "Chat", "Chat CP via WhatsApp"
+        else:
+            generic_index += 1
+            if has_cluster:
+                label = "Tim" if generic_total == 1 else f"Tim {generic_index}"
+                aria = f"Chat CP {label} via WhatsApp"
+            else:
+                label = f"CP {generic_index}"
+                aria = f"Chat CP {generic_index} via WhatsApp"
+        pairs.append((label, aria))
+    return layout, caption, pairs
 
 
 def read(file):
@@ -55,10 +92,21 @@ for i in items:
     assert 'id="kontak"' not in page, i["id"]
     if contacts:
         contact_teams += 1
-        assert 'class="cp-group"' in page, i["id"]
+        layout, caption, pairs = contact_expectation(contacts)
+        assert f'data-cp-layout="{layout}"' in page, (i["id"], layout)
+        assert f'<span class="cp-label">{html.escape(caption)}</span>' in page, (i["id"], caption)
         assert page.count('class="action-divider"') == 1, i["id"]
         assert page.count('class="cp-button"') == len(contacts), i["id"]
         assert page.count('https://wa.me/') == len(contacts), i["id"]
+        found = [
+            (html.unescape(label), html.unescape(aria))
+            for aria, label in re.findall(
+                r'<a class="cp-button"[^>]*aria-label="([^"]*)"[^>]*>.*?<span>(.*?)</span></a>',
+                page,
+                re.S,
+            )
+        ]
+        assert found == [(label, aria) for label, aria in pairs], (i["id"], found, pairs)
     else:
         assert 'class="cp-group"' not in page and 'class="action-divider"' not in page, i["id"]
         assert "https://wa.me/" not in page, i["id"]

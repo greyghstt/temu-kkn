@@ -12,6 +12,7 @@ from contacts import (  # noqa: E402
     wa_url,
 )
 from export_data import CHANNEL, WIB, project  # noqa: E402
+from profile import _contacts_group  # noqa: E402
 
 
 class ContactExtractionTest(unittest.TestCase):
@@ -136,6 +137,93 @@ class ContactExtractionTest(unittest.TestCase):
         )
         self.assertNotIn("6289612366234", item["body"])
         self.assertNotIn("wa.me", item["body"])
+
+
+class ContactGroupTest(unittest.TestCase):
+    def render(self, contacts, year=2027):
+        return _contacts_group(
+            {"year": year, "contacts": contacts},
+            {"icon": lambda _: "<svg></svg>"},
+        )
+
+    def test_single_generic_and_single_cluster(self):
+        generic = self.render([{"role": None, "wa": "628111111111"}])
+        self.assertIn('data-cp-layout="single"', generic)
+        self.assertIn('<span class="cp-label">1 CP</span>', generic)
+        self.assertIn('aria-label="Chat CP via WhatsApp"', generic)
+        self.assertIn("<span>Chat</span>", generic)
+        role = self.render([{"role": "Medika", "wa": "628111111111"}])
+        self.assertIn('<span class="cp-label">1 CP</span>', role)
+        self.assertIn('aria-label="Chat CP Medika via WhatsApp"', role)
+        self.assertIn("<span>Medika</span>", role)
+
+    def test_generic_pair_and_triple_are_numbered(self):
+        pair = self.render(
+            [
+                {"role": None, "wa": "628111111111"},
+                {"role": None, "wa": "628222222222"},
+            ]
+        )
+        self.assertIn('data-cp-layout="generic"', pair)
+        self.assertIn('<span class="cp-label">2 CP</span>', pair)
+        self.assertIn('aria-label="Chat CP 1 via WhatsApp"', pair)
+        self.assertIn('aria-label="Chat CP 2 via WhatsApp"', pair)
+        self.assertIn("<span>CP 1</span>", pair)
+        self.assertIn("<span>CP 2</span>", pair)
+        triple = self.render(
+            [
+                {"role": None, "wa": "628111111111"},
+                {"role": None, "wa": "628222222222"},
+                {"role": None, "wa": "628333333333"},
+            ]
+        )
+        self.assertIn('<span class="cp-label">3 CP</span>', triple)
+        self.assertIn("<span>CP 3</span>", triple)
+
+    def test_cluster_pair_and_triple_are_labelled_per_cluster(self):
+        pair = self.render(
+            [
+                {"role": "Saintek & Medika", "wa": "628111111111"},
+                {"role": "Soshum & Agro", "wa": "628222222222"},
+            ]
+        )
+        self.assertIn('data-cp-layout="cluster"', pair)
+        self.assertIn('<span class="cp-label">2 CP per klaster</span>', pair)
+        self.assertIn("<span>Saintek &amp; Medika</span>", pair)
+        self.assertIn("<span>Soshum &amp; Agro</span>", pair)
+        self.assertIn('aria-label="Chat CP Saintek &amp; Medika via WhatsApp"', pair)
+        triple = self.render(
+            [
+                {"role": "Saintek", "wa": "628111111111"},
+                {"role": "Agro", "wa": "628222222222"},
+                {"role": "Medika", "wa": "628333333333"},
+            ]
+        )
+        self.assertIn('<span class="cp-label">3 CP per klaster</span>', triple)
+        self.assertIn("<span>Agro</span>", triple)
+
+    def test_mixed_duplicate_roles_and_other_years(self):
+        mixed = self.render(
+            [
+                {"role": None, "wa": "628111111111"},
+                {"role": "Agro & Saintek", "wa": "628222222222"},
+            ]
+        )
+        self.assertIn('data-cp-layout="mixed"', mixed)
+        self.assertIn('<span class="cp-label">2 CP</span>', mixed)
+        self.assertIn("<span>Tim</span>", mixed)
+        self.assertIn('aria-label="Chat CP Tim via WhatsApp"', mixed)
+        self.assertIn("<span>Agro &amp; Saintek</span>", mixed)
+        duplicate = self.render(
+            [
+                {"role": "Saintek", "wa": "628111111111"},
+                {"role": "Saintek", "wa": "628222222222"},
+            ]
+        )
+        self.assertIn("<span>Saintek 1</span>", duplicate)
+        self.assertIn("<span>Saintek 2</span>", duplicate)
+        self.assertIn('aria-label="Chat CP Saintek 2 via WhatsApp"', duplicate)
+        self.assertEqual(self.render([{"role": None, "wa": "628111111111"}], 2026), "")
 
 
 if __name__ == "__main__":

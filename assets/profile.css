@@ -260,38 +260,48 @@ body[data-view="detail"] .paper.profile .action-buttons .save[aria-pressed="true
   background: var(--surface-subtle);
   color: var(--accent);
 }
+body[data-view="detail"] .paper.profile .cp-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
 body[data-view="detail"] .paper.profile .action-divider {
   flex: 0 0 1px;
   align-self: stretch;
   min-height: 44px;
   width: 1px;
-  margin: 0 2px 0 auto;
+  margin: 0;
   background: var(--line);
 }
 body[data-view="detail"] .paper.profile .cp-group {
   display: flex;
   flex: 0 1 auto;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
   min-width: 0;
 }
 body[data-view="detail"] .paper.profile .cp-label {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: 16px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.09em;
-  line-height: 1;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 body[data-view="detail"] .paper.profile .cp-buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
 }
@@ -777,22 +787,29 @@ body[data-view="detail"] .paper.profile .anchor-target {
   body[data-view="detail"] .paper.profile .action-buttons .primary {
     flex: 1 1 100%;
   }
-  body[data-view="detail"] .paper.profile .action-divider {
+  body[data-view="detail"] .paper.profile .cp-wrap {
     flex: 1 1 100%;
-    align-self: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-left: 0;
+  }
+  body[data-view="detail"] .paper.profile .action-divider {
+    flex: 0 0 1px;
+    align-self: stretch;
     width: 100%;
     min-height: 1px;
     height: 1px;
     margin: 2px 0;
   }
   body[data-view="detail"] .paper.profile .cp-group {
-    flex: 1 1 100%;
-    flex-direction: column;
+    flex: 1 1 auto;
     align-items: stretch;
     gap: 6px;
   }
   body[data-view="detail"] .paper.profile .cp-buttons {
     width: 100%;
+    justify-content: flex-start;
   }
   body[data-view="detail"] .paper.profile .cp-button {
     flex: 1 1 auto;
