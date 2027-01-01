@@ -1343,9 +1343,29 @@ async function loadJSON(url, fallback) {
   }
   return fallback;
 }
+function syncCPRow() {
+  const actions = document.querySelector(".actions");
+  if (!actions) return;
+  const wrap = actions.querySelector(".cp-wrap");
+  const buttons = actions.querySelector(".action-buttons");
+  if (!wrap || !buttons) {
+    actions.classList.remove("is-cp-row");
+    return;
+  }
+  const a = buttons.getBoundingClientRect();
+  const b = wrap.getBoundingClientRect();
+  actions.classList.toggle(
+    "is-cp-row",
+    b.top < a.bottom && b.bottom > a.top,
+  );
+}
 async function start() {
   loadScrollTarget();
   if (!$("#statuses")) {
+    syncCPRow();
+    addEventListener("resize", syncCPRow, { passive: true });
+    addEventListener("load", syncCPRow);
+    if (document.fonts) document.fonts.ready.then(syncCPRow);
     if (document.querySelector(".save") && ids().size) {
       try {
         const data =

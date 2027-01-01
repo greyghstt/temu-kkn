@@ -277,6 +277,14 @@ body[data-view="detail"] .paper.profile .action-divider {
   margin: 0;
   background: var(--line);
 }
+@media (min-width: 641px) {
+  body[data-view="detail"] .paper.profile .actions.is-cp-row .cp-wrap {
+    flex: 1 1 auto;
+  }
+  body[data-view="detail"] .paper.profile .actions.is-cp-row .action-divider {
+    margin: 0 auto;
+  }
+}
 body[data-view="detail"] .paper.profile .cp-group {
   display: flex;
   flex: 0 1 auto;

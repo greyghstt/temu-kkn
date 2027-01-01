@@ -103,8 +103,16 @@ async function checkTeam(p,team){
    assert(await p.locator(".actions .action-divider").isVisible(),"divider separates CP group");
    const actionsBox=await p.locator(".actions").boundingBox();
    const cpBox=await p.locator(".actions .cp-group").boundingBox();
-   assert(actionsBox&&cpBox,"action and CP boxes available");
+   const buttonsBox=await p.locator(".actions .action-buttons").boundingBox();
+   const dividerBox=await p.locator(".actions .action-divider").boundingBox();
+   assert(actionsBox&&cpBox&&buttonsBox&&dividerBox,"action, buttons, divider and CP boxes available");
    assert(Math.abs((actionsBox.x+actionsBox.width)-(cpBox.x+cpBox.width))<=2,"CP group is flush right in action row");
+   assert(await p.locator(".actions").evaluate(el=>el.classList.contains("is-cp-row")),"CP shares action row on desktop");
+   {
+    const leftGap=dividerBox.x-(buttonsBox.x+buttonsBox.width);
+    const rightGap=cpBox.x-(dividerBox.x+dividerBox.width);
+    assert(Math.abs(leftGap-rightGap)<=2,"divider is centered between action buttons and CP group");
+   }
    const original=await p.locator("#asli .original").innerText();
    assert(!original.includes(main.contacts[0].wa),"raw announcement text stays redacted");
    const links=p.locator(".actions .cp-group .cp-button");
@@ -117,10 +125,11 @@ async function checkTeam(p,team){
    assert.equal(await p.locator(".cp-group").count(),0,"no CP group without contact");
    assert.equal(await p.locator(".action-divider").count(),0,"no divider without contact");
    assert.equal(await p.locator('a[href^="https://wa.me/"]').count(),0);
-   for(const width of [320,390,1366]){
+   for(const width of [320,390,768,1366]){
     await p.setViewportSize({width,height:844});
     await p.goto("/oprec/"+main.id+"/");await p.locator("#profile-title").waitFor();
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"no horizontal overflow at "+width);
+    if(width===768) assert.equal(await p.locator(".actions").evaluate(el=>el.classList.contains("is-cp-row")),false,"wrapped tablet row does not center divider");
     const boxes=await p.locator(".actions .cp-group .cp-button").evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
     assert.equal(boxes.length,main.contacts.length);
     for(const box of boxes){
