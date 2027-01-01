@@ -65,3 +65,8 @@ Saat filter prodi aktif, urutan default kini memprioritaskan prodi spesifik (pro
 ## CP rata kanan di baris aksi - 1 Januari 2027
 
 - Grup CP didorong ke tepi kanan baris aksi dengan garis pembatas; test `contacts.cjs` memeriksa perataan kanan. Build `8fc18d0e718cd229` lulus gate; produksi `20270101-015232-0945ba41c9360af0` (hash `0945ba41c9360af0`) lolos HTTPS byte-for-byte, privasi, dan browser live Chromium/Firefox termasuk axe. Commit `9d24174`/publik `5594f45`; Actions run `53020340096` sukses.
+
+## Keterangan CP terstruktur dan tata letak rapi - 1 Januari 2027
+
+- Grup CP memakai caption terstruktur: `1 CP` (tombol `Chat`/klaster), `N CP` (tombol `CP 1..N`), `N CP per klaster` (label klaster), dan campuran (`Tim`/klaster). Pembungkus garis+CP rata kanan dan tetap satu blok saat membungkus.
+- Staging `899f0cdd5a92a081`: statis 1.841 halaman/1.815 tautan; privasi 0; cohort memvalidasi semua caption/label/aria; 175 unit test; seluruh browser Chromium/Firefox termasuk `contacts.cjs` untuk semua layout lulus. Produksi `20270101-183956-3eddc1b9042ed9e3` (hash `3eddc1b9042ed9e3`) lulus HTTPS byte-for-byte, header, path privat 404, dan seluruh E2E live. Commit `9fcdd4e`/publik `b9e91f0`; CI `53133169243` sukses.
