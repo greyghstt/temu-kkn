@@ -70,3 +70,8 @@ Saat filter prodi aktif, urutan default kini memprioritaskan prodi spesifik (pro
 
 - Grup CP memakai caption terstruktur: `1 CP` (tombol `Chat`/klaster), `N CP` (tombol `CP 1..N`), `N CP per klaster` (label klaster), dan campuran (`Tim`/klaster). Pembungkus garis+CP rata kanan dan tetap satu blok saat membungkus.
 - Staging `899f0cdd5a92a081`: statis 1.841 halaman/1.815 tautan; privasi 0; cohort memvalidasi semua caption/label/aria; 175 unit test; seluruh browser Chromium/Firefox termasuk `contacts.cjs` untuk semua layout lulus. Produksi `20270101-183956-3eddc1b9042ed9e3` (hash `3eddc1b9042ed9e3`) lulus HTTPS byte-for-byte, header, path privat 404, dan seluruh E2E live. Commit `9fcdd4e`/publik `b9e91f0`; CI `53133169243` sukses.
+
+## Garis pembatas CP di tengah ruang - 1 Januari 2027
+
+- Garis pembatas vertikal kini berada di tengah ruang antara tombol aksi kiri dan grup CP saat keduanya berbagi satu baris; saat CP turun baris (tablet/5 tombol) blok tetap rata kanan, dan mobile memakai garis horizontal. Test `contacts.cjs` memeriksa jarak kiri-kanan garis dan perilaku tablet 768/mobile.
+- Staging `de4555df59c1ca94`: 1.841 halaman/1.815 tautan, privasi 0, cohort 186, 175 unit test, 8 suite browser Chromium/Firefox lulus. Produksi `20270101-190011-aff457eb8cea3127` (hash `aff457eb8cea3127`) lolos HTTPS byte-for-byte, header, path privat 404, audit 0 kebocoran, dan seluruh 8 suite live. Commit `f902d23`/publik `7d69a11`; CI `53135297580` sukses.
