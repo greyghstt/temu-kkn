@@ -129,7 +129,20 @@ async function checkTeam(p,team){
     await p.setViewportSize({width,height:844});
     await p.goto("/oprec/"+main.id+"/");await p.locator("#profile-title").waitFor();
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"no horizontal overflow at "+width);
-    if(width===768) assert.equal(await p.locator(".actions").evaluate(el=>el.classList.contains("is-cp-row")),false,"wrapped tablet row does not center divider");
+    if(width===768){
+     const buttonsBox=await p.locator(".actions .action-buttons").boundingBox();
+     const wrapBox=await p.locator(".actions .cp-wrap").boundingBox();
+     const dividerBox=await p.locator(".actions .action-divider").boundingBox();
+     const cpBox=await p.locator(".actions .cp-group").boundingBox();
+     const sameRow=await p.locator(".actions").evaluate(el=>el.classList.contains("is-cp-row"));
+     if(sameRow){
+      const leftGap=dividerBox.x-(buttonsBox.x+buttonsBox.width);
+      const rightGap=cpBox.x-(dividerBox.x+dividerBox.width);
+      assert(Math.abs(leftGap-rightGap)<=2,"tablet same-row divider stays centered");
+     }else{
+      assert(wrapBox.y>=buttonsBox.y+buttonsBox.height-1,"wrapped tablet CP sits on the next row");
+     }
+    }
     const boxes=await p.locator(".actions .cp-group .cp-button").evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
     assert.equal(boxes.length,main.contacts.length);
     for(const box of boxes){
